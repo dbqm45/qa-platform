@@ -42,11 +42,15 @@ packages = [
     "packages/qa_reporting",
 ]
 
+[tool.hatch.build.targets.wheel.force-include]
+# The pinned suite contract (tools/sync_contract.py), read by qa_execution.pdi.
+"contract" = "qa_execution/contract"
+
 # --- Ruff: linting and formatting -----------------------------------------
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["apps/cli", "packages", "tests", "examples/app"]
+src = ["apps/cli", "packages", "tests", "examples/app", "tools"]
 
 [tool.ruff.lint]
 select = [
@@ -67,7 +71,7 @@ quote-style = "double"
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["apps/cli", "packages", "tests", "examples/app"]
+files = ["apps/cli", "packages", "tests", "examples/app", "tools"]
 warn_unreachable = true
 plugins = ["pydantic.mypy"]
 pretty = true

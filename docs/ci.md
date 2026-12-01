@@ -55,6 +55,31 @@ Output `ok` is `"true"` if everything passed.
   (`examples/`) on every push, including a contract-mode run, so the action
   and the example workflow are known to work.
 
+### Sending results to pdi
+
+To show the results at the change's gate in pdi, give the step the two
+variables from [configuration.md](configuration.md#sending-results-to-pdi) and
+say which change and commit of the application were tested:
+
+```yaml
+- uses: dbqm45/qa-platform/.github/actions/qa-test@main   # pin a commit SHA or tag
+  with:
+    environment: qa
+    # the application's repository and the commit deployed to qa
+    args: --repo acme/shop --commit ${{ env.APP_SHA }} --change CHG-12
+  env:
+    QA_PDI_EVENTS_URL: ${{ vars.QA_PDI_EVENTS_URL }}
+    QA_PDI_SIGNING_SECRET: ${{ secrets.QA_PDI_SIGNING_SECRET }}
+```
+
+Each `qa test` sends one `tests.completed` per executed specification. When
+the application's repository is checked out next to the tests and listed in
+`qa.yaml` with its `url` and `path`, `--repo` and `--commit` can be left out:
+the commit recorded in the fingerprint is used. Sending never fails the job;
+look for `pdi: ... not sent` in the log. To retry later, or to send from a
+separate step, run `qa execution publish <id>` (exit code `1` if it was not
+sent). Keep the secret in GitHub secrets; it is never printed.
+
 ## Other CI systems
 
 The same steps with the CLI, here for any shell-based pipeline:
@@ -69,6 +94,10 @@ qa summary build/qa/*.json --markdown > qa-summary.md
 qa summary build/qa/*.json || status=1
 exit $status
 ```
+
+With `QA_PDI_EVENTS_URL` and `QA_PDI_SIGNING_SECRET` in the pipeline's
+environment, the same `qa test` calls also send each result to pdi
+([configuration.md](configuration.md#sending-results-to-pdi)).
 
 Keep `.qa/executions/` as the pipeline's artifacts.
 
