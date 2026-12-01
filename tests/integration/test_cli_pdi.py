@@ -7,6 +7,7 @@ signature) and the event against the pinned contract.
 import hashlib
 import hmac
 import json
+import re
 import subprocess
 import threading
 import time
@@ -24,6 +25,14 @@ from qa_execution.pdi import validate_event
 from tests.integration import test_cli_json_summary as api_cli
 
 runner = CliRunner()
+
+
+def _plain(text: str) -> str:
+    """Typer's usage error as one line, without the colours, box and wrapping of a CI terminal."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    return " ".join(re.sub(r"[│╭╮╰╯─]", " ", text).split())
+
+
 SECRET = "pdi-signing-secret-for-tests"
 
 HEALTH = """\
@@ -227,7 +236,7 @@ def test_bad_options_are_refused_before_running(project: Path, configured: FakeP
     result = _qa("test", "-s", "health.feature", "--change", "chg-1")
 
     assert result.exit_code == 2
-    assert "--change must be a key like CHG-12" in result.output
+    assert "--change must be a key like CHG-12" in _plain(result.output)
     assert "Ran " not in result.output and configured.events == []
 
 
