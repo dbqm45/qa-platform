@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      - name: contract/ is the pinned copy of dbqm45/di-contract
+        run: python3 tools/sync_contract.py check
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true

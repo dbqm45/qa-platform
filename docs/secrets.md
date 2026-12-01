@@ -69,6 +69,13 @@ Identifiers (specification, test case and plan ids), statuses and actions are
 never altered, so a secret that happens to be a common word cannot corrupt
 results.
 
+## The pdi signing secret
+
+`QA_PDI_SIGNING_SECRET` signs the `tests.completed` events sent to pdi
+([configuration.md](configuration.md#sending-results-to-pdi)). It is read from
+the environment only, never printed, logged or stored, and masked in pdi's
+answers shown on errors; failure messages sent to pdi are masked with it too.
+
 ## Limitations
 
 - What an author writes literally into a scenario file stays in that file and

@@ -27,6 +27,19 @@ from qa_core.storage import StorageError
 from qa_execution.builtin import builtin_adapters, builtin_registry
 from qa_execution.fingerprint import differences as fingerprint_differences
 from qa_execution.history import ExecutionNotFoundError, list_executions, show_execution
+from qa_execution.pdi import (
+    EVENTS_URL_VARIABLE,
+    SECRET_VARIABLE,
+    ContractViolation,
+    PdiSettings,
+    Publication,
+    PublishError,
+    PublishOptions,
+    option_problem,
+    publish_execution,
+    publish_report,
+    settings_from_env,
+)
 from qa_execution.rerun import NothingToRerunError, rerun_execution
 from qa_execution.service import TestRun, TestRunError, run_scenario
 from qa_execution.summary import summarize
@@ -58,7 +71,9 @@ env_app = typer.Typer(help="Manage target environments.", no_args_is_help=True)
 scenario_app = typer.Typer(help="Validate and compile scenarios.", no_args_is_help=True)
 app.add_typer(project_app, name="project")
 app.add_typer(scenario_app, name="scenario")
-execution_app = typer.Typer(help="Inspect past executions.", no_args_is_help=True)
+execution_app = typer.Typer(
+    help="Inspect past executions and send their results to pdi.", no_args_is_help=True
+)
 app.add_typer(execution_app, name="execution")
 project_app.add_typer(repo_app, name="repo")
 project_app.add_typer(env_app, name="env")
@@ -69,6 +84,53 @@ DEBUG_VARIABLE = "QA_DEBUG"
 
 ConfigOption = Annotated[
     Path, typer.Option("--config", "-c", help="Path to the project configuration file.")
+]
+
+# --- Sending results to pdi (tests.completed) ---------------------------------
+_PDI = "pdi (DI Decision)"
+PublishOption = Annotated[
+    bool | None,
+    typer.Option(
+        "--publish/--no-publish",
+        help=f"Send each execution's result to pdi as tests.completed. "
+        f"Default: when {EVENTS_URL_VARIABLE} and {SECRET_VARIABLE} are set.",
+        rich_help_panel=_PDI,
+    ),
+]
+RepoOption = Annotated[
+    str | None,
+    typer.Option(
+        help="Tested repository as owner/name. Default: from qa.yaml's repository.",
+        metavar="OWNER/NAME",
+        rich_help_panel=_PDI,
+    ),
+]
+CommitOption = Annotated[
+    str | None,
+    typer.Option(
+        help="Tested commit. Default: the repository's commit recorded in the fingerprint.",
+        metavar="SHA",
+        rich_help_panel=_PDI,
+    ),
+]
+AppVersionOption = Annotated[
+    str | None,
+    typer.Option(
+        "--app-version", help="Version of the application under test.", rich_help_panel=_PDI
+    ),
+]
+ChangeOption = Annotated[
+    str | None,
+    typer.Option(help="The change the run belongs to.", metavar="CHG-n", rich_help_panel=_PDI),
+]
+ItemOption = Annotated[
+    list[str] | None,
+    typer.Option(
+        "--item",
+        help="A task or story key the run covers; repeatable.",
+        metavar="KEY",
+        rich_help_panel=_PDI,
+    ),
 ]
 
 
@@ -357,12 +419,20 @@ def test_command(
             dir_okay=False,
         ),
     ] = None,
+    publish: PublishOption = None,
+    repo: RepoOption = None,
+    commit: CommitOption = None,
+    app_version: AppVersionOption = None,
+    change: ChangeOption = None,
+    item: ItemOption = None,
     config: ConfigOption = Path(CONFIG_FILENAME),
 ) -> None:
     """Compile a scenario file and execute its ready specifications.
 
-    Exits with 0 only if every specification was executed and passed.
+    Exits with 0 only if every specification was executed and passed; sending
+    the result to pdi never changes the exit code.
     """
+    options = _publish_options(repo, commit, app_version, change, item)
     with _cli_errors():
         run = run_scenario(
             config,
@@ -379,6 +449,7 @@ def test_command(
     _print_test_run(run)
     if json_path is not None:
         _write_summary(run, config, json_path)
+    _publish_run(run, config, publish, options)
     if not run.ok:
         raise typer.Exit(EXIT_ERROR)
 
@@ -434,13 +505,21 @@ def rerun_command(
             "--json", help="Also write a JSON summary of the run (for CI).", dir_okay=False
         ),
     ] = None,
+    publish: PublishOption = None,
+    repo: RepoOption = None,
+    commit: CommitOption = None,
+    app_version: AppVersionOption = None,
+    change: ChangeOption = None,
+    item: ItemOption = None,
     config: ConfigOption = Path(CONFIG_FILENAME),
 ) -> None:
     """Run an earlier execution again: same environment, mode and category,
     the scenario as it is now.
 
-    Exits with 0 only if everything that was rerun passed.
+    Exits with 0 only if everything that was rerun passed; sending the result
+    to pdi never changes the exit code.
     """
+    options = _publish_options(repo, commit, app_version, change, item)
     with _cli_errors():
         try:
             run = rerun_execution(
@@ -460,8 +539,97 @@ def rerun_command(
     _print_test_run(run)
     if json_path is not None:
         _write_summary(run, config, json_path)
+    _publish_run(run, config, publish, options)
     if not run.ok:
         raise typer.Exit(EXIT_ERROR)
+
+
+def _publish_options(
+    repo: str | None,
+    commit: str | None,
+    app_version: str | None,
+    change: str | None,
+    items: list[str] | None,
+) -> PublishOptions:
+    options = PublishOptions(
+        repo=repo, commit=commit, version=app_version, change=change, items=tuple(items or ())
+    )
+    problem = option_problem(options)
+    if problem is not None:
+        raise typer.BadParameter(problem)
+    return options
+
+
+def _pdi_settings(publish: bool | None) -> PdiSettings | None:
+    """Settings when the result is to be sent; None (and why, on stderr) when not."""
+    if publish is False:
+        return None
+    try:
+        settings = settings_from_env(os.environ)
+    except PublishError as error:
+        typer.echo(f"pdi: not sent: {error}", err=True)
+        return None
+    if settings is None and publish:
+        typer.echo(
+            f"pdi: not sent: set {EVENTS_URL_VARIABLE} and {SECRET_VARIABLE} to send results",
+            err=True,
+        )
+    return settings
+
+
+def _publish_run(run: TestRun, config: Path, publish: bool | None, options: PublishOptions) -> None:
+    """Send every finished execution of the run; a failure is reported, never raised."""
+    reports = [r.report for r in run.runs if r.report is not None]
+    if not reports:
+        return
+    settings = _pdi_settings(publish)
+    if settings is None:
+        return
+    try:
+        project = load_config(config).project
+    except ConfigError as error:
+        typer.echo(f"pdi: not sent: {error}", err=True)
+        return
+    for report in reports:
+        try:
+            publication = publish_report(
+                report,
+                project=project,
+                root=config.resolve().parent,
+                settings=settings,
+                options=options,
+            )
+        except (PublishError, ContractViolation) as error:
+            typer.echo(f"pdi: {report.execution.id} not sent: {_publish_problem(error)}", err=True)
+            continue
+        except Exception as error:  # a bug must not change the test run's exit code either
+            if os.environ.get(DEBUG_VARIABLE) == "1":
+                raise
+            typer.echo(
+                f"pdi: {report.execution.id} not sent: internal error: "
+                f"{type(error).__name__}: {error}. This is a bug in qa-platform.",
+                err=True,
+            )
+            continue
+        _print_publication(publication, prefix="pdi: ")
+
+
+def _print_publication(publication: Publication, prefix: str = "") -> None:
+    for note in publication.notes:
+        typer.echo(f"{prefix}note: {note}", err=True)
+    payload = publication.event["payload"]
+    retries = f", {publication.attempts} attempts" if publication.attempts > 1 else ""
+    typer.echo(
+        f"{prefix}sent tests.completed for {publication.execution_id} "
+        f"({payload['outcome']}, {payload['subject']['repo']}@{payload['subject']['commit'][:12]}"
+        f"; HTTP {publication.status}{retries})"
+    )
+
+
+def _publish_problem(error: Exception) -> str:
+    if isinstance(error, ContractViolation):
+        return f"{error}. This is a bug in qa-platform; the event was not sent."
+    return str(error)
 
 
 def _write_summary(run: TestRun, config: Path, path: Path) -> None:
@@ -641,6 +809,37 @@ def execution_show(
         ("Log", details.log_path),
     ):
         typer.echo(f"{label + ':':<9}{_display_path(path) if path else 'not available'}")
+
+
+@execution_app.command("publish")
+def execution_publish(
+    execution_id: Annotated[str, typer.Argument(help="Execution id, or a unique prefix of it.")],
+    repo: RepoOption = None,
+    commit: CommitOption = None,
+    app_version: AppVersionOption = None,
+    change: ChangeOption = None,
+    item: ItemOption = None,
+    config: ConfigOption = Path(CONFIG_FILENAME),
+) -> None:
+    """Send a stored execution's result to pdi as tests.completed (again).
+
+    Needs QA_PDI_EVENTS_URL and QA_PDI_SIGNING_SECRET. Exits with 1 if it was not sent.
+    """
+    options = _publish_options(repo, commit, app_version, change, item)
+    with _cli_errors():
+        try:
+            settings = settings_from_env(os.environ)
+            if settings is None:
+                raise PublishError(
+                    f"pdi is not configured: set {EVENTS_URL_VARIABLE} and {SECRET_VARIABLE}"
+                )
+            publication = publish_execution(
+                config, execution_id, settings=settings, options=options
+            )
+        except (PublishError, ContractViolation) as error:
+            typer.echo(f"Error: not sent: {_publish_problem(error)}", err=True)
+            raise typer.Exit(EXIT_ERROR) from None
+    _print_publication(publication)
 
 
 def _print_execution_problems(report: ExecutionReport) -> None:

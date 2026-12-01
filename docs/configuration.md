@@ -111,6 +111,87 @@ Invalid configuration in qa.yaml:
 Secrets are referenced as `${NAME}` and come from environment variables; see
 [`secrets.md`](secrets.md).
 
+## Sending results to pdi
+
+After `qa test` and `qa rerun`, every finished execution can be sent to pdi
+(DI Decision) as the suite contract event `tests.completed`, so the result is
+shown next to the change's gate. It is opt-in and configured with environment
+variables only, never in `qa.yaml`:
+
+| Variable | Meaning |
+|----------|---------|
+| `QA_PDI_EVENTS_URL` | Base address of the pdi receiver, e.g. `https://pdi.example.com`. `https://` only; `http://` is accepted for `localhost`, `127.0.0.1` and `::1` (a receiver on this machine). No credentials, query or fragment. |
+| `QA_PDI_SIGNING_SECRET` | The secret pdi shares with DI Quality. A secret: never printed, logged or stored. |
+| `QA_REPORT_BASE_URL` | Optional, `https://`: where `.qa/executions` is published; the event then links `<base>/<execution id>/report.html`. |
+
+With both of the first two set, `qa test` and `qa rerun` send one event per
+executed specification; with neither, nothing is sent and nothing is printed;
+with only one, or an invalid address, the problem is printed on stderr and
+nothing is sent. `--publish` / `--no-publish` override the default for one
+run. Sending never changes the exit code of a test run: a failure is printed
+on stderr as `pdi: <execution id> not sent: <reason>`.
+
+```bash
+export QA_PDI_EVENTS_URL=https://pdi.example.com
+export QA_PDI_SIGNING_SECRET=...   # from your secret store
+qa test -s checkout.feature -e qa --change CHG-12 --item TSK-57 --item TSK-58
+```
+
+```
+pdi: sent tests.completed for 20261201-093000-1a2b3c (failed, acme/shop@4f2c9e1a7b3d; HTTP 202)
+```
+
+`qa execution publish <id>` sends a stored execution (again), e.g. when pdi
+was unreachable or in a separate CI step; it exits with `1` if the event was
+not sent. pdi recognises a repeated event by `execution_id`.
+
+| Option (`qa test`, `qa rerun`, `qa execution publish`) | Event field |
+|--------|-------------|
+| `--repo OWNER/NAME` | `subject.repo`. Default: the project's only repository in `qa.yaml`, named by its `url` (`https://github.com/owner/name`) or its checkout's `origin` remote. With several repositories it is required. |
+| `--commit SHA` | `subject.commit`. Default: the repository's commit recorded in the execution's [fingerprint](execution.md#fingerprints) (`git rev-parse HEAD` of its local `path` at run time). |
+| `--app-version TEXT` | `subject.version` |
+| `--change CHG-n` | `change`: the change whose gate shows the result |
+| `--item KEY` (repeatable) | `items`: tasks and stories the run covers |
+
+What the event carries, from the execution:
+
+| Field | From |
+|-------|------|
+| `execution_id` | the execution id |
+| `outcome` | `passed` / `failed` from the execution status; `error` for `error` and `cancelled` (no trustworthy result) |
+| `counts` | test case results: `total`, `passed`, `failed`, `errored`, `skipped` (= cancelled) |
+| `subject.environment` | the target environment |
+| `scope` | the mode: `fe`, `be`, `full`; `contract` is sent as `be` |
+| `started_at`, `finished_at`, `occurred_at` | the execution's times, UTC |
+| `fingerprint` | the execution's fingerprint (`sha256:…`) |
+| `failures` | up to 20 test cases that did not pass (and the execution's own failure, if no test case shows it): test case id, classification, message cut to 500 characters |
+| `mocked` | services answered from mock files |
+| `report_url` | only with `QA_REPORT_BASE_URL` |
+
+Failure messages are the application's text: they are already masked like the
+rest of the results ([secrets.md](secrets.md)), and masked once more with the
+always-on patterns before sending. Nothing else from the results (steps,
+evidence, request bodies) is sent.
+
+**How it is sent.** The event is checked against the pinned suite contract in
+`contract/` (`event.schema.json`, version in `tools/contract-pin.json`); an
+event that does not match is a bug in qa-platform and is never sent. It is
+posted to `<QA_PDI_EVENTS_URL>/events/di-quality` with the headers
+`content-type: application/json`, `x-pdi-event: tests.completed`,
+`x-pdi-timestamp: <unix seconds>` and
+`x-pdi-signature: v1=<hex HMAC-SHA256(secret, "<timestamp>.<body>")>`. A 2xx
+answer is done; a network error or a 5xx is retried twice (after 1 and 2
+seconds, with a fresh timestamp); any other answer (a 4xx: wrong signature,
+rejected event) stops at once and is reported with pdi's reason. Redirects are
+not followed.
+
+**The contract copy.** `contract/` is a copy of `contract/` from tag
+`contract-v<version>` of dbqm45/di-contract and is never edited here.
+`python3 tools/sync_contract.py check` compares it with the tag (CI runs it);
+to move to a new contract version change `version` in `tools/contract-pin.json`,
+run `python3 tools/sync_contract.py sync` (`--source DIR` for a local copy) and
+the tests.
+
 ## Inspecting the configuration
 
 `qa project show [-c PATH]` prints the project, its repositories,

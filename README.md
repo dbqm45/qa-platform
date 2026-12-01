@@ -120,7 +120,8 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
-- **checks**: the commands above, then all tests with an installed Chromium and
+- **checks**: `python3 tools/sync_contract.py check` (`contract/` is the pinned
+  suite contract), the commands above, then all tests with an installed Chromium and
   `QA_TEST_REQUIRE_BROWSER=1`, so browser tests fail instead of being skipped.
 - **example-project**: the `qa-test` action (for test projects, see
   [`docs/ci.md`](docs/ci.md)) against the Example Shop, also in contract mode.
@@ -154,6 +155,8 @@ Test files are named `test_*.py`, test functions `test_*`.
 | `packages/qa_schemas/` | Versioned data schemas |
 | `packages/qa_execution/` | Execution engine and adapters |
 | `packages/qa_reporting/` | Reporting |
+| `contract/` | Pinned copy of the suite contract (dbqm45/di-contract, `tools/contract-pin.json`); never edited here |
+| `tools/` | `sync_contract.py`: `check` / `sync` the contract copy |
 | `tests/` | Platform tests |
 | `examples/` | Example scenarios and applications |
 
@@ -251,6 +254,12 @@ results, evidence, a log and an HTML report in `.qa/executions/<id>/`.
 `uv run qa rerun --failed-only <id>` runs the failed test cases of an execution again;
 `uv run qa execution compare <id> <id>` names what differed between two executions
 (scenario, environment, repository commits, versions, ...). Lifecycle, outcomes and failure classification: [`docs/execution.md`](docs/execution.md).
+
+With `QA_PDI_EVENTS_URL` and `QA_PDI_SIGNING_SECRET` set, `qa test` and
+`qa rerun` also send each execution's result to pdi (DI Decision) as the suite
+contract event `tests.completed` (`--change CHG-n`, `--item KEY`, `--repo`,
+`--commit`; `--no-publish` to skip); `uv run qa execution publish <id>` sends a
+stored one. What is sent and how: [`docs/configuration.md`](docs/configuration.md#sending-results-to-pdi).
 
 ## Secrets
 

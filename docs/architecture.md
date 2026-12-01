@@ -587,3 +587,15 @@ first (plain), then the process environment (secret, registered with the
 redactor). The runner uses it for step arguments, the HTTP adapter for
 default headers. The schema refuses plain credentials in sensitive headers and
 secret-like variable names; patterns are shared through `qa_schemas.base`.
+
+## Results to pdi: `tests.completed`
+
+`qa_reporting.pdi_event` builds the suite contract event from a persisted
+`ExecutionReport` (pure, like the other reports); `qa_execution.pdi` reads the
+settings from the environment, finds the tested repository and commit, checks
+the event against the pinned contract (`contract/`, a copy of dbqm45/di-contract
+kept by `tools/sync_contract.py`, shipped inside the wheel as
+`qa_execution/contract`) and sends it signed to pdi. The CLI calls it after
+`qa test` / `qa rerun` and in `qa execution publish`; a failed send is reported
+and never changes a test run's exit code. User-facing description:
+[configuration.md](configuration.md#sending-results-to-pdi).
