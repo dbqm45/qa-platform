@@ -73,7 +73,7 @@ def test_passed_execution() -> None:
         "type": "tests.completed",
         "occurred_at": "2026-12-01T10:30:00Z",
         "source": "di-quality",
-        "contract_version": "0.28.0",
+        "contract_version": "0.32.0",
         "payload": {
             "execution_id": "20261201-102810-1a2b3c",
             "outcome": "passed",
@@ -133,7 +133,7 @@ def test_outcome(status: S, expected: str) -> None:
 @pytest.mark.parametrize("status", [S.PENDING, S.RUNNING])
 def test_unfinished_execution_has_no_event(status: S) -> None:
     with pytest.raises(EventError, match="has not finished"):
-        build_event(_report(status), CONTEXT, event_id="e", contract_version="0.28.0")
+        build_event(_report(status), CONTEXT, event_id="e", contract_version="0.32.0")
 
 
 def test_execution_that_could_not_start() -> None:
@@ -188,7 +188,7 @@ def test_redact_hook_masks_free_text() -> None:
         report,
         CONTEXT,
         event_id="e",
-        contract_version="0.28.0",
+        contract_version="0.32.0",
         redact=lambda text: text.replace("s3cr3t-value", "********"),
     )
     assert "s3cr3t-value" not in json.dumps(event)
@@ -221,7 +221,7 @@ def test_unfinished_timestamps_fall_back_to_now() -> None:
         report,
         CONTEXT,
         event_id="e",
-        contract_version="0.28.0",
+        contract_version="0.32.0",
         now=lambda: datetime(2026, 12, 1, 12, 0, 0, 999_000, tzinfo=UTC),
     )
     assert event["occurred_at"] == "2026-12-01T12:00:00Z"
@@ -277,4 +277,4 @@ def test_contract_rejects_a_wrong_event() -> None:
 def test_pinned_contract_is_the_one_in_the_pin() -> None:
     pin = json.loads((ROOT / "tools/contract-pin.json").read_text())
     assert contract_dir() == ROOT / "contract"
-    assert contract_version() == pin["version"] == "0.28.0"
+    assert contract_version() == pin["version"] == "0.32.0"
