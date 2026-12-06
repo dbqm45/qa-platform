@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/dbqm45/pdi/contract/decision.schema.json",
-  "title": "Decyzja (kontrakt suity 0.28.0)",
+  "title": "Decyzja (kontrakt suity 0.32.0)",
   "description": "Jedna decyzja w rejestrze pdi albo w nagłówku wpisu changes/CHG-n/decisions.md. Pola: docs/14-pdi-standalone.md §4.1.",
   "type": "object",
   "additionalProperties": false,
@@ -198,6 +198,18 @@
       "required": [
         "kind"
       ],
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "agent"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "tool"
+        ]
+      },
       "properties": {
         "kind": {
           "type": "string",
@@ -213,8 +225,15 @@
             "meeting",
             "tf",
             "shipscope",
-            "di-quality"
+            "di-quality",
+            "di-channels",
+            "agent"
           ]
+        },
+        "tool": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "description": "Przy kind agent: narzędzie agentowe, w którym zapadła decyzja, małymi literami (np. claude-code, cursor, copilot-cli, maister). Wolny tekst w tym wzorcu, bez listy w kontrakcie (0.32.0)."
         },
         "url": {
           "type": "string",
@@ -242,7 +261,8 @@
             "tf",
             "ci_for_sdlc",
             "shipscope",
-            "di-quality"
+            "di-quality",
+            "di-channels"
           ],
           "description": "Aplikacja-właściciel decyzji; te same wartości co source zdarzenia."
         },

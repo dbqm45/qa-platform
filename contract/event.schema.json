@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/dbqm45/pdi/contract/event.schema.json",
-  "title": "Zdarzenie (kontrakt suity 0.28.0)",
+  "title": "Zdarzenie (kontrakt suity 0.32.0)",
   "description": "Koperta zdarzenia wymienianego między aplikacjami suity (pdi, tf, ci_for_sdlc, ShipScope, DI Quality); treść (payload) zależy od typu.",
   "type": "object",
   "additionalProperties": false,
@@ -37,7 +37,8 @@
         "decision.recorded",
         "run.started",
         "run.finished",
-        "tests.completed"
+        "tests.completed",
+        "problem.reported"
       ]
     },
     "occurred_at": {
@@ -51,7 +52,8 @@
         "tf",
         "ci_for_sdlc",
         "shipscope",
-        "di-quality"
+        "di-quality",
+        "di-channels"
       ]
     },
     "contract_version": {
@@ -363,6 +365,25 @@
         "properties": {
           "payload": {
             "$ref": "#/$defs/tests_completed"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "problem.reported"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/problem_reported"
           }
         }
       }
@@ -1162,7 +1183,8 @@
                 "tf",
                 "ci_for_sdlc",
                 "shipscope",
-                "di-quality"
+                "di-quality",
+                "di-channels"
               ],
               "description": "Aplikacja-właściciel decyzji; te same wartości co source zdarzenia."
             },
@@ -1907,6 +1929,96 @@
           "type": "string",
           "pattern": "^https://",
           "maxLength": 2000
+        }
+      }
+    },
+    "problem_reported": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "title",
+        "who",
+        "cannot",
+        "impact",
+        "reporter",
+        "channel",
+        "source_url"
+      ],
+      "description": "Zgłoszenie problemu z komunikatora (0.31.0, DI Channels): człowiek opisał je w oknie, pdi zapisuje PRB ze statusem new i kanałem z `channel`. Pola opisu jak w problem.schema.json (zgłoszenie opisuje problem: kto nie może czego i z jakim skutkiem; pomysł na rozwiązanie ma osobne pole). Powtórka tego samego `id` zdarzenia nie tworzy drugiego zgłoszenia.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "problem",
+            "idea"
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "bug",
+            "enhancement"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "who": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Kto ma problem."
+        },
+        "cannot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Czego nie może zrobić (czynność, nie rozwiązanie)."
+        },
+        "impact": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Jaki to ma skutek."
+        },
+        "workaround": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "frequency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "proposed_solution": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Rozwiązanie podane przez zgłaszającego; zachowane osobno od opisu problemu."
+        },
+        "reporter": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Kto zgłasza: `sub` osoby z tożsamości suity, gdy użytkownik komunikatora jest z nią powiązany, inaczej `<komunikator>:<zespół>/<użytkownik>`; na tę wartość pdi wysyła powiadomienia o zgłoszeniu."
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "slack",
+            "teams"
+          ],
+          "description": "Komunikator; to samo co `channel` zgłoszenia PRB."
+        },
+        "source_url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2000,
+          "description": "Link do wiadomości w komunikatorze."
         }
       }
     }
