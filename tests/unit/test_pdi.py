@@ -252,7 +252,7 @@ def test_publish_report_masks_and_signs() -> None:
     )
     assert payload["report_url"] == "https://qa.example.com/runs/20261201-092810-1a2b3c/report.html"
     assert payload["change"] == "CHG-12" and payload["scope"] == "be"
-    assert sent["contract_version"] == "0.32.0" and len(sent["id"]) == 36  # a UUID
+    assert sent["contract_version"] == "0.34.0" and len(sent["id"]) == 36  # a UUID
 
 
 def test_invalid_event_is_never_sent(monkeypatch: pytest.MonkeyPatch) -> None:
