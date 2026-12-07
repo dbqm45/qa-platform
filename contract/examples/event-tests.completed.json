@@ -3,7 +3,7 @@
   "type": "tests.completed",
   "occurred_at": "2026-12-01T09:30:00Z",
   "source": "di-quality",
-  "contract_version": "0.34.0",
+  "contract_version": "0.35.0",
   "payload": {
     "execution_id": "20261201-093000-1a2b3c",
     "outcome": "failed",
@@ -39,6 +39,11 @@
     "mocked": [
       "payment-gateway"
     ],
-    "report_url": "https://qa.example.com/executions/20261201-093000-1a2b3c"
+    "report_url": "https://qa.example.com/executions/20261201-093000-1a2b3c",
+    "started_by": {
+      "name": "Ola Nowak",
+      "id": "6f1c2b9e-3a4d-4e5f-8a7b-9c0d1e2f3a4b",
+      "kind": "human"
+    }
   }
 }

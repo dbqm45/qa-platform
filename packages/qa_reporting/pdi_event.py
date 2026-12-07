@@ -11,7 +11,7 @@ always-on patterns, and is cut to the contract's limits.
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -79,6 +79,8 @@ class EventContext:
     change: str | None = None
     items: Sequence[str] = field(default_factory=tuple)
     report_url: str | None = None
+    started_by: Mapping[str, str] | None = None
+    """The contract's ``actor`` who started the run (0.35.0): a signed-in person."""
 
     def __post_init__(self) -> None:
         if self.change is not None and not KEY_PATTERN.fullmatch(self.change):
@@ -90,6 +92,12 @@ class EventContext:
             raise EventError(f"at most {MAX_ITEMS} items")
         if self.report_url is not None and not self.report_url.startswith("https://"):
             raise EventError("the report URL must start with https://")
+        if self.started_by is not None:
+            actor = self.started_by
+            if not set(actor) <= {"name", "id", "kind"} or actor.get("kind") != "human":
+                raise EventError("started_by must be a person: name, id and kind human")
+            if not all(isinstance(actor.get(k), str) and actor[k] for k in ("name", "id")):
+                raise EventError("started_by needs a name and an id")
 
 
 def outcome(status: ExecutionStatus) -> str:
@@ -157,6 +165,12 @@ def build_event(
         payload["mocked"] = mocked
     if context.report_url is not None:
         payload["report_url"] = context.report_url
+    if context.started_by is not None:
+        payload["started_by"] = {
+            "name": redact(context.started_by["name"]),
+            "id": context.started_by["id"],
+            "kind": "human",
+        }
 
     return {
         "id": event_id,

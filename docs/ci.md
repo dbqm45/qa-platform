@@ -78,7 +78,8 @@ the application's repository is checked out next to the tests and listed in
 the commit recorded in the fingerprint is used. Sending never fails the job;
 look for `pdi: ... not sent` in the log. To retry later, or to send from a
 separate step, run `qa execution publish <id>` (exit code `1` if it was not
-sent). Keep the secret in GitHub secrets; it is never printed.
+sent). Keep the secret in GitHub secrets; it is never printed. CI does not
+sign in (`qa login` is for people): its events carry no `started_by`.
 
 ## Other CI systems
 

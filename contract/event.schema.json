@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/dbqm45/pdi/contract/event.schema.json",
-  "title": "Zdarzenie (kontrakt suity 0.34.0)",
+  "title": "Zdarzenie (kontrakt suity 0.35.0)",
   "description": "Koperta zdarzenia wymienianego między aplikacjami suity (pdi, tf, ci_for_sdlc, ShipScope, DI Quality); treść (payload) zależy od typu.",
   "type": "object",
   "additionalProperties": false,
@@ -1939,6 +1939,10 @@
           "type": "string",
           "pattern": "^https://",
           "maxLength": 2000
+        },
+        "started_by": {
+          "$ref": "#/$defs/actor",
+          "description": "Kto uruchomił przebieg (0.35.0): osoba zalogowana w DI Quality przez usługę tożsamości suity (`id` = `sub`, `kind: human`) albo automat (`kind: automation`, np. CI). Bez logowania pole pomija się; e-maila nie wysyła się."
         }
       }
     },

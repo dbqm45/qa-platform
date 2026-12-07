@@ -167,6 +167,7 @@ What the event carries, from the execution:
 | `failures` | up to 20 test cases that did not pass (and the execution's own failure, if no test case shows it): test case id, classification, message cut to 500 characters |
 | `mocked` | services answered from mock files |
 | `report_url` | only with `QA_REPORT_BASE_URL` |
+| `started_by` | only after [`qa login`](#signing-in-to-the-suite): the signed-in person's name and suite id (`kind: human`), contract 0.35.0 |
 
 Failure messages are the application's text: they are already masked like the
 rest of the results ([secrets.md](secrets.md)), and masked once more with the
@@ -191,6 +192,52 @@ not followed.
 to move to a new contract version change `version` in `tools/contract-pin.json`,
 run `python3 tools/sync_contract.py sync` (`--source DIR` for a local copy) and
 the tests.
+
+## Signing in to the suite
+
+On your own computer `qa login` signs you in to the suite's identity service
+(DI Identity), so pdi shows who started a run next to its result at the gate
+(`started_by`). There is no password here: the command shows a code, you
+confirm it in any browser (signing in with Google through DI Identity), and
+the command waits for it (the OAuth 2.0 device authorization grant, RFC 8628,
+with PKCE). It works over SSH too. CI needs none of this: without a session
+results are sent as before, without `started_by`.
+
+```bash
+qa login --issuer https://id.example.com/realms/suite   # or set QA_SUITE_ISSUER
+qa whoami    # who is signed in; checks the session with the identity service
+qa logout    # ends the session there and deletes it here
+```
+
+```
+Open https://id.example.com/realms/suite/device and enter the code ABCD-EFGH
+Waiting for the confirmation (the code is valid for 10 min)...
+Signed in as Ola Nowak at https://id.example.com/realms/suite.
+```
+
+| Variable | Meaning |
+|----------|---------|
+| `QA_SUITE_ISSUER` | The suite's issuer, e.g. `https://id.example.com/realms/suite`. `https://` only; `http://` for `localhost`, `127.0.0.1` and `::1`. `qa login --issuer` overrides it. |
+| `QA_SUITE_CLIENT_ID` | Optional: the client in DI Identity. Default `di-quality-cli`. |
+| `QA_SUITE_SESSION_FILE` | Optional: where the session is kept. Default `$XDG_CONFIG_HOME/qa-platform/session.json` (`~/.config/...`). |
+
+**The session.** The file holds the issuer, the client id, your suite id
+(`sub`), your name and the refresh token. Its directory is created `0700` and
+the file `0600`; a session file that other users can read is refused. The
+refresh token is never printed. Before a run's results are sent the session is
+refreshed: only a session the identity service still accepts gives
+`started_by`. An ended one is a note on stderr (`pdi: note: started_by left
+out: ...`) and never changes the exit code. A sign-in lasts as long as the
+suite's SSO session (no offline access); then `qa login` again.
+
+**What is checked.** The issuer's discovery document must name the same
+issuer, and every endpoint must be on its host. The ID token comes straight
+from the token endpoint over TLS (OpenID Connect Core 3.1.3.7), so its
+signature is not checked; its `iss`, `aud`/`azp` (the client), `exp` and
+`sub` are. A refresh that answers for another person is refused.
+
+`qa execution publish` sends a stored execution without `started_by`: the
+person signed in now need not be the one who ran it.
 
 ## Inspecting the configuration
 
