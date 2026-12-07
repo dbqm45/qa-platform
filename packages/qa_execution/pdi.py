@@ -376,10 +376,14 @@ def publish_report(
     root: Path,
     settings: PdiSettings,
     options: PublishOptions,
+    started_by: Mapping[str, str] | None = None,
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] | None = None,
 ) -> Publication:
-    """Build, check and send the event of one finished execution."""
+    """Build, check and send the event of one finished execution.
+
+    ``started_by`` is the signed-in person (``qa_execution.suite_login.current_actor``), if any.
+    """
     subject, notes = resolve_subject(report, project, root, options)
     report_url = (
         f"{settings.report_base_url.rstrip('/')}/{report.execution.id}/report.html"
@@ -392,6 +396,7 @@ def publish_report(
             change=options.change,
             items=tuple(options.items),
             report_url=report_url,
+            started_by=started_by,
         )
         event = build_event(
             report,
@@ -413,6 +418,7 @@ def publish_execution(
     *,
     settings: PdiSettings,
     options: PublishOptions,
+    started_by: Mapping[str, str] | None = None,
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] | None = None,
 ) -> Publication:
@@ -429,6 +435,7 @@ def publish_execution(
         root=config_path.resolve().parent,
         settings=settings,
         options=options,
+        started_by=started_by,
         transport=transport,
         sleep=sleep,
     )

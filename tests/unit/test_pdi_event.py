@@ -73,7 +73,7 @@ def test_passed_execution() -> None:
         "type": "tests.completed",
         "occurred_at": "2026-12-01T10:30:00Z",
         "source": "di-quality",
-        "contract_version": "0.34.0",
+        "contract_version": "0.35.0",
         "payload": {
             "execution_id": "20261201-102810-1a2b3c",
             "outcome": "passed",
@@ -133,7 +133,7 @@ def test_outcome(status: S, expected: str) -> None:
 @pytest.mark.parametrize("status", [S.PENDING, S.RUNNING])
 def test_unfinished_execution_has_no_event(status: S) -> None:
     with pytest.raises(EventError, match="has not finished"):
-        build_event(_report(status), CONTEXT, event_id="e", contract_version="0.34.0")
+        build_event(_report(status), CONTEXT, event_id="e", contract_version="0.35.0")
 
 
 def test_execution_that_could_not_start() -> None:
@@ -188,7 +188,7 @@ def test_redact_hook_masks_free_text() -> None:
         report,
         CONTEXT,
         event_id="e",
-        contract_version="0.34.0",
+        contract_version="0.35.0",
         redact=lambda text: text.replace("s3cr3t-value", "********"),
     )
     assert "s3cr3t-value" not in json.dumps(event)
@@ -221,7 +221,7 @@ def test_unfinished_timestamps_fall_back_to_now() -> None:
         report,
         CONTEXT,
         event_id="e",
-        contract_version="0.34.0",
+        contract_version="0.35.0",
         now=lambda: datetime(2026, 12, 1, 12, 0, 0, 999_000, tzinfo=UTC),
     )
     assert event["occurred_at"] == "2026-12-01T12:00:00Z"
@@ -248,11 +248,25 @@ def test_subject_is_checked(fields: dict[str, str], message: str) -> None:
         ({"items": ("TSK-1", "bad")}, "item"),
         ({"items": tuple(f"TSK-{n}" for n in range(101))}, "at most 100"),
         ({"report_url": "http://qa.example.com/r"}, "https"),
+        ({"started_by": {"name": "Ola", "id": "s-1", "kind": "agent"}}, "person"),
+        ({"started_by": {"name": "Ola", "kind": "human"}}, "id"),
+        ({"started_by": {"name": "", "id": "s-1", "kind": "human"}}, "name"),
+        ({"started_by": {"name": "Ola", "id": "s-1", "kind": "human", "owner": "x"}}, "person"),
     ],
 )
 def test_context_is_checked(fields: dict[str, Any], message: str) -> None:
     with pytest.raises(EventError, match=message):
         EventContext(subject=CONTEXT.subject, **fields)
+
+
+def test_started_by_is_the_signed_in_person() -> None:
+    person = {"name": "Ola Nowak", "id": "6f1c2b9e-3a4d-4e5f-8a7b-9c0d1e2f3a4b", "kind": "human"}
+    context = EventContext(subject=CONTEXT.subject, started_by=person)
+
+    event = _event(_report(S.PASSED, _result("checkout.ok", S.PASSED)), context)
+
+    assert event["payload"]["started_by"] == person
+    assert "started_by" not in _event(_report(S.PASSED, _result("ok", S.PASSED)))["payload"]
 
 
 # --- The pinned contract ------------------------------------------------------
@@ -277,4 +291,4 @@ def test_contract_rejects_a_wrong_event() -> None:
 def test_pinned_contract_is_the_one_in_the_pin() -> None:
     pin = json.loads((ROOT / "tools/contract-pin.json").read_text())
     assert contract_dir() == ROOT / "contract"
-    assert contract_version() == pin["version"] == "0.34.0"
+    assert contract_version() == pin["version"] == "0.35.0"

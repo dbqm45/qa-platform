@@ -23,6 +23,7 @@ from typer.testing import CliRunner, Result
 from qa_cli.main import app
 from qa_execution.pdi import validate_event
 from tests.integration import test_cli_json_summary as api_cli
+from tests.unit.test_suite_login import SUB
 
 runner = CliRunner()
 
@@ -297,3 +298,49 @@ def test_execution_publish_unknown_repository(project: Path, configured: FakePdi
     assert result.exit_code == 1
     assert "qa.yaml lists 2 repositories; pass --repo owner/name" in result.stderr
     assert configured.events == []
+
+
+# --- started_by: the person signed in with qa login (contract 0.35.0) -----------------
+
+
+@pytest.fixture
+def session_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "config" / "qa-platform" / "session.json"
+    monkeypatch.setenv("QA_SUITE_SESSION_FILE", str(path))
+    return path
+
+
+def test_qa_test_sends_who_started_it(
+    project: Path, configured: FakePdi, suite_identity: Any, session_file: Path
+) -> None:
+    assert runner.invoke(app, ["login", "--issuer", suite_identity.issuer]).exit_code == 0
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert configured.problems == []
+    assert [e["payload"]["started_by"] for e in configured.events] == [
+        {"name": "Ola Nowak", "id": SUB, "kind": "human"}
+    ]
+
+
+def test_an_ended_session_does_not_stop_the_result(
+    project: Path, configured: FakePdi, suite_identity: Any, session_file: Path
+) -> None:
+    assert runner.invoke(app, ["login", "--issuer", suite_identity.issuer]).exit_code == 0
+    suite_identity.refresh_answer = "invalid_grant"
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert "pdi: note: started_by left out: the sign-in has expired" in result.stderr
+    assert len(configured.events) == 1
+    assert "started_by" not in configured.events[0]["payload"]
+
+
+def test_without_a_session_nothing_changes(project: Path, configured: FakePdi) -> None:
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert "started_by" not in configured.events[0]["payload"]
+    assert "note" not in result.output

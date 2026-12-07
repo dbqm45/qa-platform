@@ -10,6 +10,7 @@ from typing import Annotated
 import typer
 from typer.exceptions import TyperException
 
+from qa_cli.login import login_command, logout_command, whoami_command
 from qa_core import __version__
 from qa_core.config import CONFIG_FILENAME, ConfigError, load_config
 from qa_core.config_edit import ConfigEditError, add_environment, add_repository
@@ -42,6 +43,7 @@ from qa_execution.pdi import (
 )
 from qa_execution.rerun import NothingToRerunError, rerun_execution
 from qa_execution.service import TestRun, TestRunError, run_scenario
+from qa_execution.suite_login import current_actor
 from qa_execution.summary import summarize
 from qa_reporting.summary import all_ok, render_markdown, render_text
 from qa_schemas.compilation import CompiledSpecification
@@ -75,6 +77,9 @@ execution_app = typer.Typer(
     help="Inspect past executions and send their results to pdi.", no_args_is_help=True
 )
 app.add_typer(execution_app, name="execution")
+app.command("login")(login_command)
+app.command("whoami")(whoami_command)
+app.command("logout")(logout_command)
 project_app.add_typer(repo_app, name="repo")
 project_app.add_typer(env_app, name="env")
 
@@ -590,6 +595,7 @@ def _publish_run(run: TestRun, config: Path, publish: bool | None, options: Publ
     except ConfigError as error:
         typer.echo(f"pdi: not sent: {error}", err=True)
         return
+    started_by = _started_by()
     for report in reports:
         try:
             publication = publish_report(
@@ -598,6 +604,7 @@ def _publish_run(run: TestRun, config: Path, publish: bool | None, options: Publ
                 root=config.resolve().parent,
                 settings=settings,
                 options=options,
+                started_by=started_by,
             )
         except (PublishError, ContractViolation) as error:
             typer.echo(f"pdi: {report.execution.id} not sent: {_publish_problem(error)}", err=True)
@@ -612,6 +619,19 @@ def _publish_run(run: TestRun, config: Path, publish: bool | None, options: Publ
             )
             continue
         _print_publication(publication, prefix="pdi: ")
+
+
+def _started_by() -> dict[str, str] | None:
+    """The signed-in person (qa login), if any; a problem is a note, never a failed run."""
+    try:
+        started_by, note = current_actor(os.environ)
+    except Exception as error:
+        if os.environ.get(DEBUG_VARIABLE) == "1":
+            raise
+        started_by, note = None, f"started_by left out: internal error: {type(error).__name__}"
+    if note is not None:
+        typer.echo(f"pdi: note: {note}", err=True)
+    return started_by
 
 
 def _print_publication(publication: Publication, prefix: str = "") -> None:

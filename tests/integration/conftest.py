@@ -5,7 +5,7 @@ import os
 import threading
 from collections.abc import Iterator
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -119,5 +119,44 @@ def shop_server() -> Iterator[Any]:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield server
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture
+def suite_identity() -> Iterator[Any]:
+    """The suite identity service on 127.0.0.1 (http is allowed there), answering as Keycloak."""
+    import httpx
+
+    from tests.unit.test_suite_login import FakeIdentity
+
+    fake = FakeIdentity(interval=1, polls=["ok"])
+
+    class Handler(BaseHTTPRequestHandler):
+        def _answer(self) -> None:
+            length = int(self.headers.get("content-length") or 0)
+            request = httpx.Request(
+                self.command,
+                f"{fake.issuer.split('/realms')[0]}{self.path}",
+                content=self.rfile.read(length),
+            )
+            response = fake.handle(request)
+            body = response.content
+            self.send_response(response.status_code)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = do_POST = _answer
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    fake.issuer = f"http://127.0.0.1:{server.server_address[1]}/realms/suite"
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield fake
     server.shutdown()
     server.server_close()
