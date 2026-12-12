@@ -55,3 +55,6 @@ playwright-report/
 *.swp
 .DS_Store
 Thumbs.db
+
+# --- Screenshots of report.html from the browser test (QA_REPORT_SCREENSHOTS) ---
+report-screenshots/

@@ -1,6 +1,6 @@
 [project]
 name = "qa-platform"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local-first, deterministic QA automation platform."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -27,6 +27,7 @@ dev = [
     "types-pyyaml>=6.0",
     "pytest-cov>=6",
     "types-jsonschema>=4.26.0.20261006",
+    "axe-playwright-python>=0.1.10", # axe-core for the report's browser check (TASK-059)
 ]
 
 [build-system]
@@ -79,6 +80,11 @@ pretty = true
 [[tool.mypy.overrides]]
 # cucumber-expressions ships no type information.
 module = ["cucumber_expressions.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# axe-playwright-python (dev only, the report's browser check) ships no type information.
+module = ["axe_playwright_python.*"]
 ignore_missing_imports = true
 
 # --- pytest ---------------------------------------------------------------
