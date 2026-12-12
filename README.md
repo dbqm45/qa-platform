@@ -121,8 +121,11 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
 `.github/workflows/ci.yml` runs on every push and pull request:
 
 - **checks**: `python3 tools/sync_contract.py check` (`contract/` is the pinned
-  suite contract), the commands above, then all tests with an installed Chromium and
-  `QA_TEST_REQUIRE_BROWSER=1`, so browser tests fail instead of being skipped.
+  suite contract) and `python3 tools/sync_design.py check` (the report's pinned look),
+  the commands above, then all tests with an installed Chromium and
+  `QA_TEST_REQUIRE_BROWSER=1`, so browser tests fail instead of being skipped. The
+  browser test of `report.html` saves its screenshots as the `report-screenshots`
+  artifact.
 - **example-project**: the `qa-test` action (for test projects, see
   [`docs/ci.md`](docs/ci.md)) against the Example Shop, also in contract mode.
 - **audit**: `pip-audit` on the exact versions from `uv.lock`.
@@ -154,9 +157,9 @@ Test files are named `test_*.py`, test functions `test_*`.
 | `packages/qa_core/` | Domain logic |
 | `packages/qa_schemas/` | Versioned data schemas |
 | `packages/qa_execution/` | Execution engine and adapters |
-| `packages/qa_reporting/` | Reporting |
+| `packages/qa_reporting/` | Reporting; `design/` is a pinned copy of the suite's look (dbqm45/di-contract `design/`, `tools/design-pin.json`) for `report.html`; never edited here |
 | `contract/` | Pinned copy of the suite contract (dbqm45/di-contract, `tools/contract-pin.json`); never edited here |
-| `tools/` | `sync_contract.py`: `check` / `sync` the contract copy |
+| `tools/` | `sync_contract.py` and `sync_design.py`: `check` / `sync` the contract and design copies |
 | `tests/` | Platform tests |
 | `examples/` | Example scenarios and applications |
 

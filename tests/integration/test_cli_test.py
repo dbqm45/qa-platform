@@ -124,7 +124,8 @@ def test_html_report_is_written_next_to_the_evidence(project: Path) -> None:
     assert len(reports) == 2
     failed = (project / reports[1]).read_text()
     assert "Wrong password shows the dashboard" in failed
-    assert "<img class=shot src='login.wrong-password-shows-the-dashboard/screenshot.png'" in failed
+    shot = "login.wrong-password-shows-the-dashboard/screenshot.png"
+    assert f"<img class=qa-shot src='{shot}'" in failed
     assert (
         (project / reports[1])
         .parent.joinpath("login.wrong-password-shows-the-dashboard", "screenshot.png")

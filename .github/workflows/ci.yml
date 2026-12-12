@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: contract/ is the pinned copy of dbqm45/di-contract
         run: python3 tools/sync_contract.py check
+      - name: the report's design/ is the pinned copy of dbqm45/di-contract design/
+        run: python3 tools/sync_design.py check
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -36,7 +38,15 @@ jobs:
       - name: Tests
         env:
           QA_TEST_REQUIRE_BROWSER: "1" # fail, not skip, if the browser cannot start
+          QA_REPORT_SCREENSHOTS: report-screenshots # report.html as a person sees it
         run: uv run pytest --cov
+      - name: Report screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: report-screenshots
+          path: report-screenshots
+          if-no-files-found: ignore
 
   # TASK-129: the qa-test action, exactly as a test project uses it, against the
   # Example Shop. Keeps the action and examples/ci/qa.yml working.

@@ -508,6 +508,32 @@ it as `report.html` next to the evidence. `qa_reporting` depends only on
 `qa_schemas` (see the dependency table), so reports never require re-running
 tests. All values are HTML-escaped.
 
+The page has the look of Delivery Intelligence Suite (step 9 of the suite's
+redesign, dbqm45/pdi `docs/plan-redesign-suity.md`, section 6.7) and stays one
+file that opens from disk: `render_html()` puts the pinned `design/` copy into it
+-- `tokens.css` and `components.css` (the shared `dis-*` classes) in `<style>`,
+Inter as two `data:` URLs (about 180 KB), the state icons and the DI Quality mark
+as inline SVG. Light only; no script and no request to the network. The report's
+own CSS (`_CSS`) uses only tokens, never a colour written out.
+
+- Layout of the canvas board "DI Quality, run report", within what
+  `results.json` holds: the run line (execution, mode / category, environment),
+  the specification and its state as a `dis-pill` with its icon, the figures
+  (test cases, passed, failed, errors when there are any, duration), then one
+  card per test case with its steps (an icon per step, the failure under the step
+  that failed, the steps not run), notes and evidence. Beside them: one "Likely
+  cause" card per failure classification (`CAUSE`, with the cases it covers) and
+  the run's details. No buttons: there is no service behind the file.
+- States: passed = `ok`, failed = `problem`, error = `waiting`, running =
+  `progress`, pending and cancelled = `neutral` (`STATE`).
+- `design/` is never edited here. `tools/design-pin.json` names a commit of
+  di-contract's `main`; `python3 tools/sync_design.py sync|check` copies or
+  compares exactly the files the report uses (`FILES`), and CI runs `check`.
+- `tests/integration/test_report_browser.py` opens the report from disk in
+  Chromium on a desktop and a phone: no request outside the file, Inter loaded, no
+  sideways scroll, and axe-core (WCAG 2.0-2.2 A and AA, `axe-playwright-python`,
+  a dev dependency) finds no serious or critical problem.
+
 ## Secret references and redaction (TASK-066)
 
 `qa_core.redaction` resolves `${NAME}` references and provides `Redactor`.

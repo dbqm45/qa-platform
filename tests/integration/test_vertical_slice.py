@@ -129,7 +129,7 @@ def test_complete_vertical_slice(project: Path) -> None:
                 assert "correct-password" not in json.dumps(exchanges)
         # -> HTML Report
         html = (directory / "report.html").read_text()
-        assert report.execution.id in html and "status passed" in html
+        assert report.execution.id in html and "dis-pill--ok'>" in html
 
     # FULL mode: one test case correlates API and UI steps and evidence
     full = results["orders.an-order-placed-through-the-api-appears-on-the-dashboard"]
