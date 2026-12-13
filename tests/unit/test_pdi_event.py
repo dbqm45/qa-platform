@@ -73,7 +73,7 @@ def test_passed_execution() -> None:
         "type": "tests.completed",
         "occurred_at": "2026-12-01T10:30:00Z",
         "source": "di-quality",
-        "contract_version": "0.35.0",
+        "contract_version": "0.38.0",
         "payload": {
             "execution_id": "20261201-102810-1a2b3c",
             "outcome": "passed",
@@ -291,4 +291,4 @@ def test_contract_rejects_a_wrong_event() -> None:
 def test_pinned_contract_is_the_one_in_the_pin() -> None:
     pin = json.loads((ROOT / "tools/contract-pin.json").read_text())
     assert contract_dir() == ROOT / "contract"
-    assert contract_version() == pin["version"] == "0.35.0"
+    assert contract_version() == pin["version"] == "0.38.0"
