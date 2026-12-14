@@ -2,9 +2,8 @@
 
 import json
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import anthropic
 import httpx2
 import pytest
 
@@ -16,6 +15,11 @@ from qa_execution.assist import (
     model_from_env,
     request_proposals,
 )
+
+if TYPE_CHECKING:
+    # Imported only where a test runs: tests/integration/test_vertical_slice.py checks that
+    # the whole flow runs without an LLM client, so collecting this file must not load one.
+    import anthropic
 
 KEY = "sk-ant-test-0123456789"
 REQUEST = AssistRequest(system="the rules", user='{"story": {}}')
@@ -42,7 +46,9 @@ class Api:
         self.body = body if body is not None else message()
         self.requests: list[httpx2.Request] = []
 
-    def client(self) -> anthropic.Anthropic:
+    def client(self) -> "anthropic.Anthropic":
+        import anthropic
+
         handler: Callable[[httpx2.Request], httpx2.Response] = self.handle
         return anthropic.Anthropic(
             api_key=KEY,
