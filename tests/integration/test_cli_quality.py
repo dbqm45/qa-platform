@@ -15,7 +15,16 @@ from typing import Any
 import pytest
 from typer.testing import Result
 
-from tests.integration.test_cli_pdi import _execution_ids, _head, _qa, api_project, project  # noqa: F401
+from tests.integration.test_cli_pdi import (  # noqa: F401
+    SECRET,
+    FakePdi,
+    _execution_ids,
+    _head,
+    _qa,
+    api_project,
+    pdi_receiver,
+    project,
+)
 
 TOKEN = "dqu_" + "q" * 43
 
@@ -27,6 +36,8 @@ class FakeQuality:
     """A fixed answer; by default 201 for a new run and 200 for one sent again."""
     runs: dict[str, dict[str, Any]] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
+    public: str | None = None
+    """The address the run pages are answered under, as PUBLIC_URL; by default the service's own."""
 
 
 @pytest.fixture
@@ -49,7 +60,7 @@ def quality_service() -> Iterator[FakeQuality]:
                     status = fake.answer or (200 if run_id in fake.runs else 201)
                     if status in (200, 201):
                         fake.runs[run_id] = run
-                        answer = {"url": f"{fake.url}/o/acme/p/shop/e/{run_id}"}
+                        answer = {"url": f"{fake.public or fake.url}/o/acme/p/shop/e/{run_id}"}
                     else:
                         answer = {"error": "refused"}
             except Exception as error:
@@ -242,3 +253,76 @@ def test_execution_upload_fails_on_a_refusal(shop: Path, configured: FakeQuality
 
     assert result.exit_code == 1
     assert "Error: not uploaded: DI Quality refused the run (HTTP 422: refused)" in result.stderr
+
+
+# --- With pdi: the run's page is the event's report_url ---------------------
+
+
+@pytest.fixture
+def both(
+    configured: FakeQuality,
+    pdi_receiver: FakePdi,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[FakeQuality, FakePdi]:
+    monkeypatch.setenv("QA_PDI_EVENTS_URL", pdi_receiver.url)
+    monkeypatch.setenv("QA_PDI_SIGNING_SECRET", SECRET)
+    return configured, pdi_receiver
+
+
+def _report_urls(pdi: FakePdi) -> dict[str, str | None]:
+    return {e["payload"]["execution_id"]: e["payload"].get("report_url") for e in pdi.events}
+
+
+def test_the_run_page_is_the_report_url(both: tuple[FakeQuality, FakePdi]) -> None:
+    quality, pdi = both
+    quality.public = "https://quality.example.test"
+    result = _qa("test", "-s", "orders.feature")
+
+    assert result.exit_code == 1, result.output
+    assert quality.problems == [] and pdi.problems == []
+    ids = _execution_ids(result.output)
+    assert _report_urls(pdi) == {
+        i: f"https://quality.example.test/o/acme/p/shop/e/{i}" for i in ids
+    }
+    for i in ids:  # uploaded first, so the event can name the page
+        assert result.output.index(f"quality: uploaded {i}") < result.output.index(
+            f"pdi: sent tests.completed for {i}"
+        )
+    _no_token(result)
+
+
+def test_a_local_http_page_is_not_sent_but_noted(both: tuple[FakeQuality, FakePdi]) -> None:
+    quality, pdi = both
+    result = _qa("test", "-s", "orders.feature")
+
+    assert result.exit_code == 1, result.output
+    assert pdi.problems == [] and len(pdi.events) == 2
+    assert set(_report_urls(pdi).values()) == {None}
+    assert result.stderr.count(f"pdi: note: report_url: DI Quality's address {quality.url}/") == 2
+    assert "only an https address" in result.stderr
+
+
+def test_the_base_url_is_the_fallback(
+    both: tuple[FakeQuality, FakePdi], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quality, pdi = both
+    monkeypatch.setenv("QA_REPORT_BASE_URL", "https://reports.example.test/qa/")
+    quality.answer = 401  # not uploaded: the run has no page
+    result = _qa("test", "-s", "orders.feature")
+
+    assert result.exit_code == 1, result.output
+    assert result.stderr.count("quality: ") == 2 and "not uploaded" in result.stderr
+    ids = _execution_ids(result.output)
+    assert _report_urls(pdi) == {i: f"https://reports.example.test/qa/{i}/report.html" for i in ids}
+    assert "report_url:" not in result.stderr
+
+
+def test_without_an_upload_nor_a_base_url_the_event_has_no_report_url(
+    both: tuple[FakeQuality, FakePdi],
+) -> None:
+    quality, pdi = both
+    quality.answer = 401
+    result = _qa("test", "-s", "orders.feature")
+
+    assert result.exit_code == 1, result.output
+    assert len(pdi.events) == 2 and set(_report_urls(pdi).values()) == {None}

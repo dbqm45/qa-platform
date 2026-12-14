@@ -16,6 +16,7 @@ from qa_execution.pdi import (
     PdiSettings,
     PublishError,
     PublishOptions,
+    event_report_url,
     option_problem,
     publish_report,
     repo_slug,
@@ -434,3 +435,36 @@ def test_publish_report_sends_items_from_tags() -> None:
 
     assert publication.event["payload"]["items"] == ["PAY-124"]
     assert publication.notes == ("items from the scenario's tags: PAY-124",)
+
+
+def test_report_url_is_the_run_page_then_the_base_url() -> None:
+    report = _report()
+    run_id = report.execution.id
+    page = f"https://quality.example.com/o/acme/p/shop/e/{run_id}"
+    based = PdiSettings(SETTINGS.endpoint, SECRET, "https://qa.example.com/runs/")
+    fallback = f"https://qa.example.com/runs/{run_id}/report.html"
+
+    assert event_report_url(report, based, page) == (page, None)
+    assert event_report_url(report, SETTINGS, None) == (None, None)
+    assert event_report_url(report, based, None) == (fallback, None)
+    url, note = event_report_url(report, SETTINGS, "http://localhost:3000/o/acme/p/shop/e/x")
+    assert url is None
+    assert note is not None and "http://localhost:3000/o/acme/p/shop/e/x is not sent" in note
+    url, note = event_report_url(report, based, "https://quality.example.com/" + "x" * 2000)
+    assert url == fallback and note is not None and "at most 2000" in note
+
+
+def test_publish_report_sends_the_run_page() -> None:
+    receiver = Receiver(202)
+    page = "https://quality.example.com/o/acme/p/shop/e/one"
+    publication = publish_report(
+        _report(),
+        project=Project(id="shop", name="Shop"),
+        root=Path("."),
+        settings=PdiSettings(SETTINGS.endpoint, SECRET, "https://qa.example.com/runs/"),
+        options=PublishOptions(repo="acme/shop", commit=SHA),
+        run_url=page,
+        transport=receiver.transport,
+    )
+    assert publication.event["payload"]["report_url"] == page
+    assert publication.notes == ()

@@ -678,21 +678,24 @@ def _send_run(
     for spec_run in finished:
         report = spec_run.report
         assert report is not None
-        if pdi is not None:
-            _guarded(
-                "pdi",
-                report.execution.id,
-                partial(_publish_one, report, project, root, pdi, options, started_by),
-            )
+        # DI Quality first: the run's page it answers with is the event's report_url.
+        uploaded = None
         if quality is not None:
             junit = render_junit(
                 [SuiteInput(spec_run.compiled.specification, report=report)],
                 name=str(run.scenario),
             )
-            _guarded(
+            uploaded = _guarded(
                 "quality",
                 report.execution.id,
                 partial(_upload_one, spec_run, junit, project, root, quality, options, started_by),
+            )
+        if pdi is not None:
+            run_url = uploaded.url if uploaded is not None else None
+            _guarded(
+                "pdi",
+                report.execution.id,
+                partial(_publish_one, report, project, root, pdi, options, started_by, run_url),
             )
 
 
@@ -703,6 +706,7 @@ def _publish_one(
     settings: PdiSettings,
     options: PublishOptions,
     started_by: dict[str, str] | None,
+    run_url: str | None,
 ) -> None:
     publication = publish_report(
         report,
@@ -711,6 +715,7 @@ def _publish_one(
         settings=settings,
         options=options,
         started_by=started_by,
+        run_url=run_url,
     )
     _print_publication(publication, prefix="pdi: ")
 
@@ -723,7 +728,7 @@ def _upload_one(
     settings: QualitySettings,
     options: PublishOptions,
     started_by: dict[str, str] | None,
-) -> None:
+) -> Upload:
     assert spec_run.report is not None
     upload = upload_report(
         spec_run.report,
@@ -737,13 +742,14 @@ def _upload_one(
         started_by=started_by,
     )
     _print_upload(upload, prefix="quality: ")
+    return upload
 
 
-def _guarded(name: str, execution_id: str, send: Callable[[], None]) -> None:
-    """Run one sending; its failure is a line on stderr, never a changed exit code."""
+def _guarded[T](name: str, execution_id: str, send: Callable[[], T]) -> T | None:
+    """Run one sending and give its result; a failure is a line on stderr, never an exit code."""
     verb = "uploaded" if name == "quality" else "sent"
     try:
-        send()
+        return send()
     except (PublishError, ContractViolation, UploadError) as error:
         typer.echo(f"{name}: {execution_id} not {verb}: {_publish_problem(error)}", err=True)
     except Exception as error:  # a bug must not change the test run's exit code either
@@ -754,6 +760,7 @@ def _guarded(name: str, execution_id: str, send: Callable[[], None]) -> None:
             f"{type(error).__name__}: {error}. This is a bug in qa-platform.",
             err=True,
         )
+    return None
 
 
 def _started_by() -> dict[str, str] | None:

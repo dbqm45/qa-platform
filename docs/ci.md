@@ -102,7 +102,10 @@ The inputs set `QA_QUALITY_URL` and `QA_QUALITY_TOKEN` for the run
 ([configuration.md](configuration.md#uploading-runs-to-di-quality)); left
 empty, the job's own environment is used. Each `qa test` uploads one run per
 executed specification with its report and JUnit XML, and prints the run's
-page. Uploading never fails the job; look for `quality: ... not uploaded` in the
+page. With pdi configured as well, the upload goes first and the
+`tests.completed` event links that page as its `report_url`, so the result at
+the change's gate in DI Decision opens the run in DI Quality (since 0.2.4).
+Uploading never fails the job; look for `quality: ... not uploaded` in the
 log and upload again with `qa execution upload <id>`. Keep the token in GitHub
 secrets; it is never printed.
 
