@@ -303,6 +303,8 @@ The full task backlog lives in [`docs/backlog.md`](docs/backlog.md); the MVP
 review (scope, known limitations, next steps) in [`docs/mvp-review.md`](docs/mvp-review.md).
 The next feature, scenario drafts from a story's acceptance criteria (`qa scenario draft`), is planned in
 [`docs/plan-scenario-draft.pl.md`](docs/plan-scenario-draft.pl.md) (in Polish, like the suite's design documents).
+DI Quality as a suite application with its own service and page (results uploaded from CI, reports behind the
+suite's sign-in) is planned in [`docs/plan-quality-service.pl.md`](docs/plan-quality-service.pl.md).
 
 **First milestone:** execute one Gherkin login scenario against a local
 application using Playwright, save a screenshot and generate a test report.
