@@ -50,18 +50,20 @@ from qa_execution.pdi import (
     settings_from_env,
 )
 from qa_execution.quality import (
+    SIGN_IN_HINT,
     TOKEN_VARIABLE,
     URL_VARIABLE,
     QualitySettings,
     Upload,
     UploadError,
+    as_person,
     upload_execution,
     upload_report,
 )
 from qa_execution.quality import settings_from_env as quality_settings_from_env
 from qa_execution.rerun import NothingToRerunError, rerun_execution
 from qa_execution.service import SpecificationRun, TestRun, TestRunError, run_scenario
-from qa_execution.suite_login import current_actor
+from qa_execution.suite_login import Session, signed_in
 from qa_execution.summary import summarize
 from qa_reporting.junit import SuiteInput, render_junit
 from qa_reporting.summary import all_ok, render_markdown, render_text
@@ -133,7 +135,8 @@ UploadOption = Annotated[
     typer.Option(
         "--upload/--no-upload",
         help=f"Upload each execution with its report to DI Quality. "
-        f"Default: when {URL_VARIABLE} and {TOKEN_VARIABLE} are set.",
+        f"Default: when {URL_VARIABLE} is set (with {TOKEN_VARIABLE}, or in your "
+        "name after qa login).",
         rich_help_panel=_PDI,
     ),
 ]
@@ -645,10 +648,25 @@ def _quality_settings(upload: bool | None) -> QualitySettings | None:
         return None
     if settings is None and upload:
         typer.echo(
-            f"quality: not uploaded: set {URL_VARIABLE} and {TOKEN_VARIABLE} to upload runs",
+            f"quality: not uploaded: set {URL_VARIABLE} to upload runs ({SIGN_IN_HINT})",
             err=True,
         )
     return settings
+
+
+def _person_settings(
+    quality: QualitySettings, session: Session | None, why: str | None
+) -> tuple[QualitySettings | None, str | None]:
+    """Upload in the name of the person signed in with qa login; ``(None, why)`` if not."""
+    if session is None:
+        return None, why or SIGN_IN_HINT
+    if not session.names_organizations():
+        return None, (
+            "this sign-in is from qa before 0.2.5 and names no organizations; run qa login again"
+        )
+    if session.access_token is None:
+        return None, "the identity service gave no access token; run qa login again"
+    return as_person(quality, session.access_token), None
 
 
 def _send_run(
@@ -673,23 +691,34 @@ def _send_run(
             if settings is not None:
                 typer.echo(f"{name}: not sent: {error}", err=True)
         return
-    started_by = _started_by()
+    session, why = _sign_in()
+    started_by = session.actor() if session is not None else None
     root = config.resolve().parent
-    for spec_run in finished:
+    for index, spec_run in enumerate(finished):
         report = spec_run.report
         assert report is not None
         # DI Quality first: the run's page it answers with is the event's report_url.
         uploaded = None
         if quality is not None:
-            junit = render_junit(
-                [SuiteInput(spec_run.compiled.specification, report=report)],
-                name=str(run.scenario),
-            )
-            uploaded = _guarded(
-                "quality",
-                report.execution.id,
-                partial(_upload_one, spec_run, junit, project, root, quality, options, started_by),
-            )
+            target: QualitySettings | None = quality
+            if quality.token is None:
+                if index > 0:  # a fresh access token for each upload: a long run outlives one
+                    session, why = _sign_in(note=False)
+                target, problem = _person_settings(quality, session, why)
+                if target is None:
+                    typer.echo(f"quality: {report.execution.id} not uploaded: {problem}", err=True)
+            if target is not None:
+                junit = render_junit(
+                    [SuiteInput(spec_run.compiled.specification, report=report)],
+                    name=str(run.scenario),
+                )
+                uploaded = _guarded(
+                    "quality",
+                    report.execution.id,
+                    partial(
+                        _upload_one, spec_run, junit, project, root, target, options, started_by
+                    ),
+                )
         if pdi is not None:
             run_url = uploaded.url if uploaded is not None else None
             _guarded(
@@ -763,17 +792,17 @@ def _guarded[T](name: str, execution_id: str, send: Callable[[], T]) -> T | None
     return None
 
 
-def _started_by() -> dict[str, str] | None:
-    """The signed-in person (qa login), if any; a problem is a note, never a failed run."""
+def _sign_in(note: bool = True) -> tuple[Session | None, str | None]:
+    """The person signed in with qa login, refreshed; a problem is a note, never a failed run."""
     try:
-        started_by, note = current_actor(os.environ)
+        session, why = signed_in(os.environ)
     except Exception as error:
         if os.environ.get(DEBUG_VARIABLE) == "1":
             raise
-        started_by, note = None, f"started_by left out: internal error: {type(error).__name__}"
-    if note is not None:
-        typer.echo(f"note: {note}", err=True)
-    return started_by
+        session, why = None, f"internal error: {type(error).__name__}"
+    if note and why is not None:
+        typer.echo(f"note: started_by left out: {why}", err=True)
+    return session, why
 
 
 def _print_publication(publication: Publication, prefix: str = "") -> None:
@@ -1039,10 +1068,10 @@ def execution_upload(
 ) -> None:
     """Upload a stored execution with its report to DI Quality (again).
 
-    Needs QA_QUALITY_URL and QA_QUALITY_TOKEN. Sent again, the run replaces the
-    stored one. A stored execution is sent without JUnit XML and without started_by
-    (who is signed in now need not be who ran it). Exits with 1 if it was not
-    uploaded.
+    Needs QA_QUALITY_URL, and QA_QUALITY_TOKEN or a sign-in with qa login (the run
+    then goes in your name). Sent again, the run replaces the stored one. A stored
+    execution is sent without JUnit XML and without started_by (who is signed in now
+    need not be who ran it). Exits with 1 if it was not uploaded.
     """
     options = _publish_options(repo, commit, None, change, item)
     with _cli_errors():
@@ -1050,8 +1079,13 @@ def execution_upload(
             settings = quality_settings_from_env(os.environ)
             if settings is None:
                 raise UploadError(
-                    f"DI Quality is not configured: set {URL_VARIABLE} and {TOKEN_VARIABLE}"
+                    f"DI Quality is not configured: set {URL_VARIABLE} ({SIGN_IN_HINT})"
                 )
+            if settings.token is None:
+                session, why = _sign_in(note=False)
+                settings, problem = _person_settings(settings, session, why)
+                if settings is None:
+                    raise UploadError(problem or SIGN_IN_HINT)
             upload = upload_execution(config, execution_id, settings=settings, options=options)
         except UploadError as error:
             typer.echo(f"Error: not uploaded: {error}", err=True)

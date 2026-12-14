@@ -21,6 +21,7 @@ from qa_execution import suite_login as sl
 
 ISSUER = "https://id.example.test/realms/suite"
 SUB = "6f1c2b9e-3a4d-4e5f-8a7b-9c0d1e2f3a4b"
+ACCESS_TOKEN = "eyJ.person-access-token.sig"
 
 
 def _b64(data: dict[str, Any]) -> str:
@@ -100,7 +101,7 @@ class FakeIdentity:
             return httpx.Response(
                 200,
                 json={
-                    "access_token": "at",
+                    "access_token": ACCESS_TOKEN,
                     "refresh_token": self.refresh_token,
                     "id_token": id_token(self.issuer, **self.claims),
                 },
@@ -226,7 +227,7 @@ def test_login_polls_until_confirmed_with_pkce() -> None:
     assert clock.waits == [5, 5, 10]  # slow_down adds 5 seconds (RFC 8628 3.5)
     device_request = next(form for path, form in fake.requests if path.endswith("/auth/device"))
     assert device_request["code_challenge_method"] == "S256"
-    assert device_request["scope"] == "openid"
+    assert device_request["scope"] == "openid organization:*"
 
 
 @pytest.mark.parametrize(
@@ -282,9 +283,36 @@ def test_refresh_keeps_a_rotated_token() -> None:
     fake = FakeIdentity(refresh_token="rt-2")
     renewed = sl.refresh(_session(), transport=fake.transport())
     assert renewed == _session(refresh_token="rt-2")
+    assert renewed.access_token == ACCESS_TOKEN
     token_request = next(form for path, form in fake.requests if path.endswith("/token"))
     assert token_request["grant_type"] == "refresh_token"
     assert token_request["client_id"] == "di-quality-cli"
+    assert "scope" not in token_request  # the refresh keeps what the sign-in granted
+
+
+def test_login_asks_for_the_organizations() -> None:
+    fake = FakeIdentity()
+    session = _login(fake)
+    device_request = next(form for path, form in fake.requests if path.endswith("/auth/device"))
+    assert device_request["scope"] == "openid organization:*"
+    assert session.scope == "openid organization:*" and session.names_organizations()
+    assert session.access_token == ACCESS_TOKEN
+    assert ACCESS_TOKEN not in repr(session)
+
+
+def test_a_session_from_an_older_qa_keeps_its_scope(tmp_path: Path) -> None:
+    path = tmp_path / "session.json"
+    sl.save_session(path, _session())
+    data = json.loads(path.read_text())
+    assert "access_token" not in data  # never stored
+    del data["scope"]
+    path.write_text(json.dumps(data))
+
+    session = sl.load_session(path)
+    assert session is not None and session.scope == "openid"
+    assert not session.names_organizations()
+    renewed = sl.refresh(session, transport=FakeIdentity().transport())
+    assert renewed.scope == "openid"
 
 
 def test_refresh_of_an_ended_session() -> None:
@@ -381,6 +409,15 @@ def test_a_signed_in_person_starts_the_run(tmp_path: Path) -> None:
 
     assert (actor, note) == ({"name": "Ola N.", "id": SUB, "kind": "human"}, None)
     assert sl.load_session(path) == _session(refresh_token="rt-2", name="Ola N.")
+
+
+def test_signed_in_gives_a_fresh_access_token(tmp_path: Path) -> None:
+    path = tmp_path / "session.json"
+    sl.save_session(path, _session())
+    session, why = sl.signed_in(
+        {sl.SESSION_FILE_VARIABLE: str(path)}, transport=FakeIdentity().transport()
+    )
+    assert why is None and session is not None and session.access_token == ACCESS_TOKEN
 
 
 def test_an_ended_session_leaves_started_by_out_with_a_note(tmp_path: Path) -> None:

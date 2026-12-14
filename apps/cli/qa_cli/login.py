@@ -45,7 +45,8 @@ def _stored(path: Path) -> Session | None:
 def login_command(issuer: IssuerOption = None) -> None:
     """Sign in to the suite with a code confirmed in the browser (no password here).
 
-    Your name and suite id then go to pdi with each test run you start (started_by).
+    Your name and suite id then go to pdi with each test run you start (started_by),
+    and without QA_QUALITY_TOKEN qa test sends the run to DI Quality in your name.
     Not needed in CI.
     """
     path = session_path(os.environ)

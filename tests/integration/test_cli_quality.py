@@ -2,6 +2,8 @@
 
 A local service on 127.0.0.1 checks every request as DI Quality does (path,
 bearer token, body fields) and answers 201 for a new run, 200 for one sent again.
+It takes the project's upload token, or the access token of the person signed in
+with qa login (the fake identity service's ``ACCESS_TOKEN``).
 """
 
 import json
@@ -15,6 +17,7 @@ from typing import Any
 import pytest
 from typer.testing import Result
 
+from qa_cli.main import app
 from tests.integration.test_cli_pdi import (  # noqa: F401
     SECRET,
     FakePdi,
@@ -24,9 +27,13 @@ from tests.integration.test_cli_pdi import (  # noqa: F401
     api_project,
     pdi_receiver,
     project,
+    runner,
 )
+from tests.unit.test_suite_login import ACCESS_TOKEN
 
 TOKEN = "dqu_" + "q" * 43
+PERSON_TOKEN = ACCESS_TOKEN
+"""The access token the fake identity service gives."""
 
 
 @dataclass
@@ -38,6 +45,10 @@ class FakeQuality:
     problems: list[str] = field(default_factory=list)
     public: str | None = None
     """The address the run pages are answered under, as PUBLIC_URL; by default the service's own."""
+    senders: list[str] = field(default_factory=list)
+    """Who sent each accepted run: ``token`` or ``person``."""
+    organizations: list[str | None] = field(default_factory=list)
+    """The X-Quality-Organization header of each request."""
 
 
 @pytest.fixture
@@ -51,7 +62,11 @@ def quality_service() -> Iterator[FakeQuality]:
             try:
                 assert self.path == "/api/v1/executions", self.path
                 assert self.headers["content-type"] == "application/json"
-                if self.headers["authorization"] == f"Bearer {TOKEN}":
+                fake.organizations.append(self.headers.get("x-quality-organization"))
+                sender = {f"Bearer {TOKEN}": "token", f"Bearer {PERSON_TOKEN}": "person"}.get(
+                    self.headers["authorization"]
+                )
+                if sender is not None:
                     run = json.loads(body)
                     assert set(run) <= {"results", "report_html", "junit_xml", "context"}
                     assert run["results"]["schema_version"] == 1
@@ -60,7 +75,10 @@ def quality_service() -> Iterator[FakeQuality]:
                     status = fake.answer or (200 if run_id in fake.runs else 201)
                     if status in (200, 201):
                         fake.runs[run_id] = run
+                        fake.senders.append(sender)
                         answer = {"url": f"{fake.public or fake.url}/o/acme/p/shop/e/{run_id}"}
+                    elif status == 401 and sender == "person":
+                        answer = {"error": "the sign-in is not valid (expired): run qa login again"}
                     else:
                         answer = {"error": "refused"}
             except Exception as error:
@@ -89,8 +107,10 @@ def quality_service() -> Iterator[FakeQuality]:
 
 @pytest.fixture
 def shop(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:  # noqa: F811
-    for name in ("QA_QUALITY_URL", "QA_QUALITY_TOKEN"):
+    for name in ("QA_QUALITY_URL", "QA_QUALITY_TOKEN", "QA_QUALITY_ORG"):
         monkeypatch.delenv(name, raising=False)
+    # Nobody signed in, whatever this machine's own session is.
+    monkeypatch.setenv("QA_SUITE_SESSION_FILE", str(project / ".no-session.json"))
     return project
 
 
@@ -146,7 +166,9 @@ def test_upload_without_configuration_is_reported(shop: Path) -> None:
     result = _qa("test", "-s", "health.feature", "--upload")
 
     assert result.exit_code == 0
-    assert "quality: not uploaded: set QA_QUALITY_URL and QA_QUALITY_TOKEN" in result.stderr
+    assert "quality: not uploaded: set QA_QUALITY_URL to upload runs (sign in with qa login" in (
+        result.stderr
+    )
 
 
 def test_half_a_configuration_is_reported(shop: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -326,3 +348,153 @@ def test_without_an_upload_nor_a_base_url_the_event_has_no_report_url(
 
     assert result.exit_code == 1, result.output
     assert len(pdi.events) == 2 and set(_report_urls(pdi).values()) == {None}
+
+
+# --- In the name of the person signed in with qa login (qa 0.2.5) -------------------
+
+
+@pytest.fixture
+def signed_in(
+    shop: Path,
+    quality_service: FakeQuality,
+    suite_identity: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> FakeQuality:
+    """QA_QUALITY_URL without QA_QUALITY_TOKEN, and a person signed in with qa login."""
+    monkeypatch.setenv("QA_SUITE_SESSION_FILE", str(shop / ".config" / "session.json"))
+    assert runner.invoke(app, ["login", "--issuer", suite_identity.issuer]).exit_code == 0
+    monkeypatch.setenv("QA_QUALITY_URL", quality_service.url)
+    return quality_service
+
+
+def test_a_signed_in_person_uploads_without_a_token(
+    signed_in: FakeQuality, suite_identity: Any
+) -> None:
+    result = _qa("test", "-s", "orders.feature")
+
+    assert result.exit_code == 1, result.output
+    assert signed_in.problems == []
+    ids = _execution_ids(result.output)
+    assert sorted(signed_in.runs) == sorted(ids)
+    assert signed_in.senders == ["person", "person"]
+    assert signed_in.organizations == [None, None]
+    assert signed_in.runs[ids[0]]["context"]["started_by"] == {"name": "Ola Nowak"}
+    assert result.output.count("quality: uploaded ") == 2
+    # one refresh for started_by and the first upload, a fresh token for the second
+    refreshes = [f for p, f in suite_identity.requests if f.get("grant_type") == "refresh_token"]
+    assert len(refreshes) == 2 and all("scope" not in f for f in refreshes)
+    assert PERSON_TOKEN not in result.output + result.stderr and "rt-1" not in result.stderr
+
+
+def test_the_organization_is_named_when_set(
+    signed_in: FakeQuality, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QA_QUALITY_ORG", "globex")
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert signed_in.senders == ["person"] and signed_in.organizations == ["globex"]
+
+
+def test_a_bad_organization_is_reported(
+    signed_in: FakeQuality, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QA_QUALITY_ORG", "Globex Inc")
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert "quality: not uploaded: QA_QUALITY_ORG is not an organization's alias" in result.stderr
+    assert signed_in.runs == {}
+
+
+def test_the_upload_token_wins_over_the_sign_in(
+    signed_in: FakeQuality, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QA_QUALITY_TOKEN", TOKEN)
+    monkeypatch.setenv("QA_QUALITY_ORG", "globex")
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert signed_in.senders == ["token"]
+    assert signed_in.organizations == [None]  # the project is the token's
+    _no_token(result)
+
+
+def test_without_a_token_or_a_sign_in_the_run_is_not_uploaded(
+    shop: Path, quality_service: FakeQuality, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QA_QUALITY_URL", quality_service.url)
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    (run_id,) = _execution_ids(result.output)
+    assert (
+        f"quality: {run_id} not uploaded: sign in with qa login, or set QA_QUALITY_TOKEN"
+        in result.stderr
+    )
+    assert quality_service.runs == {}
+
+
+def test_an_ended_sign_in_is_reported(signed_in: FakeQuality, suite_identity: Any) -> None:
+    suite_identity.refresh_answer = "invalid_grant"
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    (run_id,) = _execution_ids(result.output)
+    assert f"quality: {run_id} not uploaded: the sign-in has expired; run qa login again" in (
+        result.stderr
+    )
+    assert signed_in.runs == {}
+
+
+def test_a_sign_in_from_an_older_qa_must_be_renewed(signed_in: FakeQuality, shop: Path) -> None:
+    path = shop / ".config" / "session.json"
+    stored = json.loads(path.read_text())
+    del stored["scope"]  # as qa 0.2.4 wrote it: openid only, no organizations
+    path.write_text(json.dumps(stored))
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert "names no organizations; run qa login again" in result.stderr
+    assert "note: started_by left out" not in result.stderr  # started_by still works
+    assert signed_in.runs == {}
+
+
+def test_a_refused_sign_in_is_reported(signed_in: FakeQuality) -> None:
+    signed_in.answer = 401
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert "DI Quality refused your sign-in (HTTP 401: the sign-in is not valid" in result.stderr
+    assert "create a new upload token" not in result.stderr
+
+
+def test_execution_upload_in_the_person_s_name(signed_in: FakeQuality) -> None:
+    first = _qa("test", "-s", "health.feature", "--no-upload")
+    (run_id,) = _execution_ids(first.output)
+
+    result = _qa("execution", "upload", run_id)
+
+    assert result.exit_code == 0, result.output
+    assert signed_in.senders == ["person"]
+    assert "started_by" not in signed_in.runs[run_id].get("context", {})
+
+
+def test_execution_upload_without_a_sign_in_fails(
+    shop: Path, quality_service: FakeQuality, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _qa("test", "-s", "health.feature", "--no-upload")
+    (run_id,) = _execution_ids(first.output)
+    monkeypatch.setenv("QA_QUALITY_URL", quality_service.url)
+
+    result = _qa("execution", "upload", run_id)
+
+    assert result.exit_code == 1
+    assert "Error: not uploaded: sign in with qa login, or set QA_QUALITY_TOKEN" in result.stderr

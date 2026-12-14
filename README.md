@@ -274,14 +274,14 @@ With `QA_PDI_EVENTS_URL` and `QA_PDI_SIGNING_SECRET` set, `qa test` and
 contract event `tests.completed` (`--change CHG-n`, `--item KEY` or the scenario's `@KEY` tags, `--repo`,
 `--commit`; `--no-publish` to skip); `uv run qa execution publish <id>` sends a
 stored one. What is sent and how: [`docs/configuration.md`](docs/configuration.md#sending-results-to-pdi).
-With `QA_QUALITY_URL` and `QA_QUALITY_TOKEN` (an upload token from the project's page in DI Quality)
-set, `qa test` and `qa rerun` also upload each execution with its report and JUnit XML to DI Quality
-(`--no-upload` to skip), and the pdi event then links the run's page there as its `report_url`;
-`uv run qa execution upload <id>` uploads a stored one again:
-[`docs/configuration.md`](docs/configuration.md#uploading-runs-to-di-quality).
+With `QA_QUALITY_URL` set, `qa test` and `qa rerun` also upload each execution with its report and
+JUnit XML to DI Quality (`--no-upload` to skip): from your own computer in your name after `qa login`,
+from CI with `QA_QUALITY_TOKEN` (an upload token from the project's page in DI Quality). The pdi event
+then links the run's page there as its `report_url`; `uv run qa execution upload <id>` uploads a
+stored one again: [`docs/configuration.md`](docs/configuration.md#uploading-runs-to-di-quality).
 On your own computer `uv run qa login --issuer <suite issuer>` signs you in to the
 suite (a code confirmed in the browser, no password), so the result also says who
-started the run (`started_by`); `qa whoami`, `qa logout`. CI needs no login:
+started the run (`started_by`) and DI Quality needs no token; `qa whoami`, `qa logout`. CI needs no login:
 [`docs/configuration.md`](docs/configuration.md#signing-in-to-the-suite).
 
 `uv run qa story show PAY-124` prints a story from DI Definition with its acceptance criteria numbered

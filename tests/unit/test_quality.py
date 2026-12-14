@@ -80,7 +80,10 @@ def test_service_address(base: str, endpoint: str) -> None:
     ("env", "message"),
     [
         ({"QA_QUALITY_TOKEN": TOKEN}, "QA_QUALITY_TOKEN is set but QA_QUALITY_URL is not"),
-        ({"QA_QUALITY_URL": "https://q.example.com"}, "QA_QUALITY_URL is set but"),
+        (
+            {"QA_QUALITY_URL": "https://q.example.com", "QA_QUALITY_ORG": "Acme Inc"},
+            "QA_QUALITY_ORG is not an organization's alias",
+        ),
         ({"QA_QUALITY_URL": "http://q.example.com", "QA_QUALITY_TOKEN": TOKEN}, "https://"),
         ({"QA_QUALITY_URL": "ftp://q.example.com", "QA_QUALITY_TOKEN": TOKEN}, "https://"),
         (
@@ -97,6 +100,56 @@ def test_bad_settings(env: dict[str, str], message: str) -> None:
     with pytest.raises(UploadError, match=message) as caught:
         settings_from_env(env)
     assert "secret-value" not in str(caught.value) and TOKEN not in str(caught.value)
+
+
+def test_without_a_token_the_person_signed_in_sends() -> None:
+    settings = settings_from_env({"QA_QUALITY_URL": "https://q.example.com"})
+    assert settings == QualitySettings("https://q.example.com/api/v1/executions", None)
+    person = quality.as_person(settings, "person-access")
+    assert person.person and person.token == "person-access" and person.organization is None
+    assert "person-access" not in repr(person)
+
+
+def test_the_organization_goes_with_the_person() -> None:
+    env = {"QA_QUALITY_URL": "https://q.example.com", "QA_QUALITY_ORG": "globex"}
+    settings = settings_from_env(env)
+    assert settings is not None and settings.organization == "globex"
+
+    service = Service(201)
+    quality.send_upload(
+        b"{}", quality.as_person(settings, "person-access"), transport=service.transport
+    )
+    (request,) = service.requests
+    assert request.headers["authorization"] == "Bearer person-access"
+    assert request.headers["x-quality-organization"] == "globex"
+
+
+def test_an_upload_token_sends_no_organization() -> None:
+    settings = QualitySettings(SETTINGS.endpoint, TOKEN, "globex")
+    service = Service(201)
+    quality.send_upload(b"{}", settings, transport=service.transport)
+    assert "x-quality-organization" not in service.requests[0].headers
+
+
+def test_no_credential_is_not_sent() -> None:
+    with pytest.raises(UploadError, match="sign in with qa login, or set QA_QUALITY_TOKEN"):
+        quality.send_upload(b"{}", QualitySettings(SETTINGS.endpoint, None))
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        (401, "DI Quality refused your sign-in (HTTP 401: refused"),
+        (403, "DI Quality refused the run (HTTP 403: refused"),
+        (404, "DI Quality refused the run (HTTP 404: refused"),
+        (409, "DI Quality refused the run (HTTP 409: refused"),
+    ],
+)
+def test_a_person_s_refusals(status: int, message: str) -> None:
+    person = quality.as_person(SETTINGS, "person-access")
+    with pytest.raises(UploadError, match=re.escape(message)) as e:
+        quality.send_upload(b"{}", person, transport=Service(status).transport)
+    assert "upload token" not in str(e.value)
 
 
 # --- Answers --------------------------------------------------------------------
