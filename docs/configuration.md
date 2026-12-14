@@ -151,7 +151,7 @@ not sent. pdi recognises a repeated event by `execution_id`.
 | `--commit SHA` | `subject.commit`. Default: the repository's commit recorded in the execution's [fingerprint](execution.md#fingerprints) (`git rev-parse HEAD` of its local `path` at run time). |
 | `--app-version TEXT` | `subject.version` |
 | `--change CHG-n` | `change`: the change whose gate shows the result |
-| `--item KEY` (repeatable) | `items`: tasks and stories the run covers. Default: the story keys of the scenario's `@KEY` and `@KEY:AC-n` tags ([scenarios.md](scenarios.md#stories-and-acceptance-criteria)), without the `--change` key, at most 100; a `pdi: note:` line names them. |
+| `--item KEY` (repeatable) | `items`: tasks and stories the run covers. Default: the story keys of the scenario's `@KEY` and `@KEY:AC-n` tags ([scenarios.md](scenarios.md#stories-and-acceptance-criteria)), without the `--change` key, at most 100; a `pdi: note:` line names them. DI Quality reads the tags itself and gets only the `--item` keys. |
 
 What the event carries, from the execution:
 
@@ -193,6 +193,65 @@ to move to a new contract version change `version` in `tools/contract-pin.json`,
 run `python3 tools/sync_contract.py sync` (`--source DIR` for a local copy) and
 the tests.
 
+## Uploading runs to DI Quality
+
+After `qa test` and `qa rerun`, every finished execution can be uploaded to
+DI Quality, the suite's service for test results and reports, together with
+its `report.html` and JUnit XML. It is opt-in and configured with environment
+variables only, never in `qa.yaml`:
+
+| Variable | Meaning |
+|----------|---------|
+| `QA_QUALITY_URL` | Address of DI Quality, e.g. `https://quality.example.com`. `https://` only; `http://` is accepted for `localhost`, `127.0.0.1` and `::1`. No credentials, query or fragment. |
+| `QA_QUALITY_TOKEN` | An upload token of the project (`dqu_…`). An editor or admin of the organization creates it on the project's page in DI Quality, where it is shown once together with both lines. A secret: never printed, logged or stored. |
+
+The project in DI Quality is the token's: its identifier must be `project.id`
+of `qa.yaml`, or DI Quality refuses the run. Tokens last 30, 90 or 365 days;
+an expired or revoked one is refused with `HTTP 401` and a new one is made on
+the project's page.
+
+With both variables set, `qa test` and `qa rerun` upload one run per executed
+specification; with neither, nothing is uploaded and nothing is printed; with
+only one, a token of another form or an invalid address, the problem is
+printed on stderr and nothing is uploaded. `--upload` / `--no-upload` override
+the default for one run. Uploading never changes the exit code of a test run:
+a failure is printed on stderr as `quality: <execution id> not uploaded:
+<reason>`, and the token never appears in it.
+
+```bash
+export QA_QUALITY_URL=https://quality.example.com
+export QA_QUALITY_TOKEN=...   # from your secret store
+qa test -s checkout.feature -e qa --change CHG-12
+```
+
+```
+quality: uploaded 20261201-093000-1a2b3c (HTTP 201): https://quality.example.com/o/acme/p/shop/e/20261201-093000-1a2b3c
+```
+
+`qa execution upload <id>` uploads a stored execution (again), e.g. when DI
+Quality was unreachable; it exits with `1` if the run was not uploaded. A run
+uploaded again replaces the stored one (`HTTP 200`, "uploaded again
+(replaced)"). A stored execution is uploaded without JUnit XML.
+
+**What is sent.** One `POST <QA_QUALITY_URL>/api/v1/executions` per execution
+with `authorization: Bearer <token>` and a JSON body:
+
+| Field | From |
+|-------|------|
+| `results` | the execution's `results.json` as stored (already masked, [secrets.md](secrets.md)); DI Quality reads its `schema_version` (1), status, times, counts, tags and fingerprint |
+| `report_html` | the execution's `report.html` |
+| `junit_xml` | the JUnit XML of this execution, as `--junit` writes it (not for `qa execution upload`) |
+| `context.repo`, `context.commit` | as `subject` for pdi: `--repo` / `--commit`, else `qa.yaml`'s repository and the fingerprint. When they cannot be told, they are left out with a `quality: note:` line, never guessed. |
+| `context.change`, `context.items` | `--change`, `--item`. The scenario's `@KEY` and `@KEY:AC-n` tags are in `results.json`: DI Quality takes the stories and the acceptance criteria from there. |
+| `context.started_by` | only after [`qa login`](#signing-in-to-the-suite): the signed-in person's name (not the suite id) |
+
+A run larger than 20 MB is not sent. A `201` is a new run and a `200` one sent
+before; both name the run's page in DI Quality. A network error or a 5xx is
+retried twice (after 1 and 2 seconds); a `429` is retried after its
+`Retry-After` when that is 10 seconds or less, and otherwise reported with the
+wait; any other answer (`401` token, `413` too large, `422` refused run) stops
+at once and is reported with DI Quality's reason. Redirects are not followed.
+
 ## Signing in to the suite
 
 On your own computer `qa login` signs you in to the suite's identity service
@@ -226,7 +285,7 @@ Signed in as Ola Nowak at https://id.example.com/realms/suite.
 the file `0600`; a session file that other users can read is refused. The
 refresh token is never printed. Before a run's results are sent the session is
 refreshed: only a session the identity service still accepts gives
-`started_by`. An ended one is a note on stderr (`pdi: note: started_by left
+`started_by`. An ended one is a note on stderr (`note: started_by left
 out: ...`) and never changes the exit code. A sign-in lasts as long as the
 suite's SSO session (no offline access); then `qa login` again.
 
@@ -236,8 +295,8 @@ from the token endpoint over TLS (OpenID Connect Core 3.1.3.7), so its
 signature is not checked; its `iss`, `aud`/`azp` (the client), `exp` and
 `sub` are. A refresh that answers for another person is refused.
 
-`qa execution publish` sends a stored execution without `started_by`: the
-person signed in now need not be the one who ran it.
+`qa execution publish` and `qa execution upload` send a stored execution
+without `started_by`: the person signed in now need not be the one who ran it.
 
 ## Reading stories from DI Definition
 

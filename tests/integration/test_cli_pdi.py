@@ -333,7 +333,7 @@ def test_an_ended_session_does_not_stop_the_result(
     result = _qa("test", "-s", "health.feature")
 
     assert result.exit_code == 0, result.output
-    assert "pdi: note: started_by left out: the sign-in has expired" in result.stderr
+    assert "note: started_by left out: the sign-in has expired" in result.stderr
     assert len(configured.events) == 1
     assert "started_by" not in configured.events[0]["payload"]
 

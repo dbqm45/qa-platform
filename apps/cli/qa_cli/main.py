@@ -2,8 +2,9 @@
 
 import os
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
@@ -48,8 +49,18 @@ from qa_execution.pdi import (
     publish_report,
     settings_from_env,
 )
+from qa_execution.quality import (
+    TOKEN_VARIABLE,
+    URL_VARIABLE,
+    QualitySettings,
+    Upload,
+    UploadError,
+    upload_execution,
+    upload_report,
+)
+from qa_execution.quality import settings_from_env as quality_settings_from_env
 from qa_execution.rerun import NothingToRerunError, rerun_execution
-from qa_execution.service import TestRun, TestRunError, run_scenario
+from qa_execution.service import SpecificationRun, TestRun, TestRunError, run_scenario
 from qa_execution.suite_login import current_actor
 from qa_execution.summary import summarize
 from qa_reporting.junit import SuiteInput, render_junit
@@ -62,6 +73,7 @@ from qa_schemas.enums import (
     IssueSeverity,
     TestCategory,
 )
+from qa_schemas.project import Project
 from qa_schemas.results import ExecutionReport, TestResult
 from qa_schemas.story import Story
 from qa_schemas.summary import RunSummary
@@ -83,7 +95,8 @@ scenario_app = typer.Typer(help="Validate and compile scenarios.", no_args_is_he
 app.add_typer(project_app, name="project")
 app.add_typer(scenario_app, name="scenario")
 execution_app = typer.Typer(
-    help="Inspect past executions and send their results to pdi.", no_args_is_help=True
+    help="Inspect past executions and send their results to pdi and DI Quality.",
+    no_args_is_help=True,
 )
 app.add_typer(execution_app, name="execution")
 story_app = typer.Typer(
@@ -104,14 +117,23 @@ ConfigOption = Annotated[
     Path, typer.Option("--config", "-c", help="Path to the project configuration file.")
 ]
 
-# --- Sending results to pdi (tests.completed) ---------------------------------
-_PDI = "pdi (DI Decision)"
+# --- Sending results to pdi (tests.completed) and DI Quality --------------------
+_PDI = "pdi (DI Decision) and DI Quality"
 PublishOption = Annotated[
     bool | None,
     typer.Option(
         "--publish/--no-publish",
         help=f"Send each execution's result to pdi as tests.completed. "
         f"Default: when {EVENTS_URL_VARIABLE} and {SECRET_VARIABLE} are set.",
+        rich_help_panel=_PDI,
+    ),
+]
+UploadOption = Annotated[
+    bool | None,
+    typer.Option(
+        "--upload/--no-upload",
+        help=f"Upload each execution with its report to DI Quality. "
+        f"Default: when {URL_VARIABLE} and {TOKEN_VARIABLE} are set.",
         rich_help_panel=_PDI,
     ),
 ]
@@ -448,6 +470,7 @@ def test_command(
     ] = None,
     junit_path: JunitOption = None,
     publish: PublishOption = None,
+    upload: UploadOption = None,
     repo: RepoOption = None,
     commit: CommitOption = None,
     app_version: AppVersionOption = None,
@@ -458,7 +481,7 @@ def test_command(
     """Compile a scenario file and execute its ready specifications.
 
     Exits with 0 only if every specification was executed and passed; sending
-    the result to pdi never changes the exit code.
+    the result to pdi or DI Quality never changes the exit code.
     """
     options = _publish_options(repo, commit, app_version, change, item)
     with _cli_errors():
@@ -479,7 +502,7 @@ def test_command(
         _write_summary(run, config, json_path)
     if junit_path is not None:
         _write_junit(run, junit_path)
-    _publish_run(run, config, publish, options)
+    _send_run(run, config, publish, upload, options)
     if not run.ok:
         raise typer.Exit(EXIT_ERROR)
 
@@ -537,6 +560,7 @@ def rerun_command(
     ] = None,
     junit_path: JunitOption = None,
     publish: PublishOption = None,
+    upload: UploadOption = None,
     repo: RepoOption = None,
     commit: CommitOption = None,
     app_version: AppVersionOption = None,
@@ -548,7 +572,7 @@ def rerun_command(
     the scenario as it is now.
 
     Exits with 0 only if everything that was rerun passed; sending the result
-    to pdi never changes the exit code.
+    to pdi or DI Quality never changes the exit code.
     """
     options = _publish_options(repo, commit, app_version, change, item)
     with _cli_errors():
@@ -572,7 +596,7 @@ def rerun_command(
         _write_summary(run, config, json_path)
     if junit_path is not None:
         _write_junit(run, junit_path)
-    _publish_run(run, config, publish, options)
+    _send_run(run, config, publish, upload, options)
     if not run.ok:
         raise typer.Exit(EXIT_ERROR)
 
@@ -610,43 +634,126 @@ def _pdi_settings(publish: bool | None) -> PdiSettings | None:
     return settings
 
 
-def _publish_run(run: TestRun, config: Path, publish: bool | None, options: PublishOptions) -> None:
-    """Send every finished execution of the run; a failure is reported, never raised."""
-    reports = [r.report for r in run.runs if r.report is not None]
-    if not reports:
+def _quality_settings(upload: bool | None) -> QualitySettings | None:
+    """Settings when the run is to be uploaded; None (and why, on stderr) when not."""
+    if upload is False:
+        return None
+    try:
+        settings = quality_settings_from_env(os.environ)
+    except UploadError as error:
+        typer.echo(f"quality: not uploaded: {error}", err=True)
+        return None
+    if settings is None and upload:
+        typer.echo(
+            f"quality: not uploaded: set {URL_VARIABLE} and {TOKEN_VARIABLE} to upload runs",
+            err=True,
+        )
+    return settings
+
+
+def _send_run(
+    run: TestRun,
+    config: Path,
+    publish: bool | None,
+    upload: bool | None,
+    options: PublishOptions,
+) -> None:
+    """Send every finished execution to pdi and DI Quality; a failure is reported, never raised."""
+    finished = [r for r in run.runs if r.report is not None]
+    if not finished:
         return
-    settings = _pdi_settings(publish)
-    if settings is None:
+    pdi = _pdi_settings(publish)
+    quality = _quality_settings(upload)
+    if pdi is None and quality is None:
         return
     try:
         project = load_config(config).project
     except ConfigError as error:
-        typer.echo(f"pdi: not sent: {error}", err=True)
+        for name, settings in (("pdi", pdi), ("quality", quality)):
+            if settings is not None:
+                typer.echo(f"{name}: not sent: {error}", err=True)
         return
     started_by = _started_by()
-    for report in reports:
-        try:
-            publication = publish_report(
-                report,
-                project=project,
-                root=config.resolve().parent,
-                settings=settings,
-                options=options,
-                started_by=started_by,
+    root = config.resolve().parent
+    for spec_run in finished:
+        report = spec_run.report
+        assert report is not None
+        if pdi is not None:
+            _guarded(
+                "pdi",
+                report.execution.id,
+                partial(_publish_one, report, project, root, pdi, options, started_by),
             )
-        except (PublishError, ContractViolation) as error:
-            typer.echo(f"pdi: {report.execution.id} not sent: {_publish_problem(error)}", err=True)
-            continue
-        except Exception as error:  # a bug must not change the test run's exit code either
-            if os.environ.get(DEBUG_VARIABLE) == "1":
-                raise
-            typer.echo(
-                f"pdi: {report.execution.id} not sent: internal error: "
-                f"{type(error).__name__}: {error}. This is a bug in qa-platform.",
-                err=True,
+        if quality is not None:
+            junit = render_junit(
+                [SuiteInput(spec_run.compiled.specification, report=report)],
+                name=str(run.scenario),
             )
-            continue
-        _print_publication(publication, prefix="pdi: ")
+            _guarded(
+                "quality",
+                report.execution.id,
+                partial(_upload_one, spec_run, junit, project, root, quality, options, started_by),
+            )
+
+
+def _publish_one(
+    report: ExecutionReport,
+    project: Project,
+    root: Path,
+    settings: PdiSettings,
+    options: PublishOptions,
+    started_by: dict[str, str] | None,
+) -> None:
+    publication = publish_report(
+        report,
+        project=project,
+        root=root,
+        settings=settings,
+        options=options,
+        started_by=started_by,
+    )
+    _print_publication(publication, prefix="pdi: ")
+
+
+def _upload_one(
+    spec_run: SpecificationRun,
+    junit: str,
+    project: Project,
+    root: Path,
+    settings: QualitySettings,
+    options: PublishOptions,
+    started_by: dict[str, str] | None,
+) -> None:
+    assert spec_run.report is not None
+    upload = upload_report(
+        spec_run.report,
+        results_path=spec_run.results_path,
+        report_path=spec_run.report_path,
+        junit_xml=junit,
+        project=project,
+        root=root,
+        settings=settings,
+        options=options,
+        started_by=started_by,
+    )
+    _print_upload(upload, prefix="quality: ")
+
+
+def _guarded(name: str, execution_id: str, send: Callable[[], None]) -> None:
+    """Run one sending; its failure is a line on stderr, never a changed exit code."""
+    verb = "uploaded" if name == "quality" else "sent"
+    try:
+        send()
+    except (PublishError, ContractViolation, UploadError) as error:
+        typer.echo(f"{name}: {execution_id} not {verb}: {_publish_problem(error)}", err=True)
+    except Exception as error:  # a bug must not change the test run's exit code either
+        if os.environ.get(DEBUG_VARIABLE) == "1":
+            raise
+        typer.echo(
+            f"{name}: {execution_id} not {verb}: internal error: "
+            f"{type(error).__name__}: {error}. This is a bug in qa-platform.",
+            err=True,
+        )
 
 
 def _started_by() -> dict[str, str] | None:
@@ -658,7 +765,7 @@ def _started_by() -> dict[str, str] | None:
             raise
         started_by, note = None, f"started_by left out: internal error: {type(error).__name__}"
     if note is not None:
-        typer.echo(f"pdi: note: {note}", err=True)
+        typer.echo(f"note: {note}", err=True)
     return started_by
 
 
@@ -672,6 +779,15 @@ def _print_publication(publication: Publication, prefix: str = "") -> None:
         f"({payload['outcome']}, {payload['subject']['repo']}@{payload['subject']['commit'][:12]}"
         f"; HTTP {publication.status}{retries})"
     )
+
+
+def _print_upload(upload: Upload, prefix: str = "") -> None:
+    for note in upload.notes:
+        typer.echo(f"{prefix}note: {note}", err=True)
+    verb = "uploaded" if upload.status == 201 else "uploaded again (replaced)"
+    retries = f", {upload.attempts} attempts" if upload.attempts > 1 else ""
+    where = f": {upload.url}" if upload.url else ""
+    typer.echo(f"{prefix}{verb} {upload.execution_id} (HTTP {upload.status}{retries}){where}")
 
 
 def _publish_problem(error: Exception) -> str:
@@ -903,6 +1019,37 @@ def execution_publish(
             typer.echo(f"Error: not sent: {_publish_problem(error)}", err=True)
             raise typer.Exit(EXIT_ERROR) from None
     _print_publication(publication)
+
+
+@execution_app.command("upload")
+def execution_upload(
+    execution_id: Annotated[str, typer.Argument(help="Execution id, or a unique prefix of it.")],
+    repo: RepoOption = None,
+    commit: CommitOption = None,
+    change: ChangeOption = None,
+    item: ItemOption = None,
+    config: ConfigOption = Path(CONFIG_FILENAME),
+) -> None:
+    """Upload a stored execution with its report to DI Quality (again).
+
+    Needs QA_QUALITY_URL and QA_QUALITY_TOKEN. Sent again, the run replaces the
+    stored one. A stored execution is sent without JUnit XML and without started_by
+    (who is signed in now need not be who ran it). Exits with 1 if it was not
+    uploaded.
+    """
+    options = _publish_options(repo, commit, None, change, item)
+    with _cli_errors():
+        try:
+            settings = quality_settings_from_env(os.environ)
+            if settings is None:
+                raise UploadError(
+                    f"DI Quality is not configured: set {URL_VARIABLE} and {TOKEN_VARIABLE}"
+                )
+            upload = upload_execution(config, execution_id, settings=settings, options=options)
+        except UploadError as error:
+            typer.echo(f"Error: not uploaded: {error}", err=True)
+            raise typer.Exit(EXIT_ERROR) from None
+    _print_upload(upload)
 
 
 def _print_execution_problems(report: ExecutionReport) -> None:
