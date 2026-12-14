@@ -2,6 +2,7 @@
 
 import functools
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -251,3 +252,106 @@ def test_a_story_without_numbered_criteria(project: Path, server: Server) -> Non
     assert result.exit_code == 1
     assert "Warning: 2 acceptance criteria without AC-n ids cannot be drafted" in result.stderr
     assert "has no acceptance criteria with AC-n ids to draft" in result.stderr
+
+
+ASSIST_CASE = {
+    "criterion": "AC-2",
+    "kind": "neg",
+    "name": "Retry is disabled while a retry runs",
+    "quote": "the Retry button is disabled",
+    "steps": [
+        {"keyword": "Given", "text": 'the user opens "/checkout/failed"'},
+        {"keyword": "When", "text": 'the user clicks "role:button=Retry"'},
+        {"keyword": "Then", "text": '"role:button=Retry" is disabled'},
+    ],
+}
+
+
+def fake_model(
+    monkeypatch: pytest.MonkeyPatch, *cases: dict[str, Any], answer: str | None = None
+) -> list[str]:
+    sent: list[str] = []
+
+    def request_proposals(request: Any, *, model: str) -> str:
+        sent.append(request.user)
+        return answer if answer is not None else json.dumps({"proposals": list(cases)})
+
+    monkeypatch.setattr(main, "request_proposals", request_proposals)
+    return sent
+
+
+def test_assist_adds_the_cases_that_hold(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    invented = {**ASSIST_CASE, "name": "Invented", "quote": "the button turns grey"}
+    sent = fake_model(monkeypatch, ASSIST_CASE, invented)
+
+    result = draft(project, "--assist", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert "(the criteria are sent to Anthropic)" in result.stdout
+    assert "rejected  PAY-125/AC-2 Invented: its quote is not in AC-2's text" in result.stdout
+    assert "neg   PAY-125/AC-2 Retry is disabled while a retry runs  (3 ready)" in result.stdout
+    assert "3 scenarios, 1 ready, 2 with steps to write" in result.stdout
+    assert json.loads(sent[0])["story"]["key"] == "PAY-125"
+    text = feature(project)
+    assert (
+        '  # Proposed by --assist from: "the Retry button is disabled"\n'
+        "  @PAY-125:AC-2 @neg\n"
+        "  Scenario: PAY-125/AC-2 Retry is disabled while a retry runs\n"
+    ) in text
+    compiled = runner.invoke(app, ["scenario", "compile", "--config", str(project / "qa.yaml")])
+    assert "1 ready" in compiled.stdout and "2 blocked" in compiled.stdout
+
+    # synchronising keeps the case: it carries its criterion's comment
+    assert "is in step with PAY-125" in draft(project, "--yes").stdout
+
+
+def test_assist_asks_for_each_case(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_model(monkeypatch, ASSIST_CASE)
+
+    result = draft(project, "--assist", input="y\ny\nn\ny\n")
+
+    assert result.exit_code == 0, result.output
+    assert "Keep PAY-125/AC-2 Retry is disabled while a retry runs?" in result.stdout
+    assert "@neg" not in feature(project)
+
+
+def test_assist_errors_write_nothing(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_model(monkeypatch, answer="Sure! Here are a few cases.")
+
+    result = draft(project, "--assist", "--yes")
+
+    assert result.exit_code == 1
+    assert "Error: --assist: the answer is not JSON" in result.stderr
+    assert not (project / "scenarios" / "PAY-125.feature").exists()
+
+
+def test_assist_without_the_sdk(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "anthropic", None)
+
+    result = draft(project, "--assist", "--yes")
+
+    assert result.exit_code == 1
+    assert "--assist needs the Anthropic SDK; install it with the assist extra" in result.stderr
+
+
+def test_assist_options_are_refused_where_they_do_not_apply(
+    project: Path, server: Server, tmp_path: Path
+) -> None:
+    pages = tmp_path / "pages.yaml"
+    pages.write_text("/checkout/failed: Retry button\n")
+    alone = draft(project, "--pages", str(pages), "--yes")
+    assert alone.exit_code == 1
+    assert "--pages goes with --assist" in alone.stderr
+
+    assert draft(project, "--yes").exit_code == 0
+    existing = draft(project, "--assist", "--yes")
+    assert existing.exit_code == 1
+    assert "--assist drafts a new file" in existing.stderr
