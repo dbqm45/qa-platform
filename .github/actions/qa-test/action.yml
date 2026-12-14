@@ -46,12 +46,22 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Locate the QA platform
+      id: platform
+      shell: bash
+      run: echo "dir=$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)" >> "$GITHUB_OUTPUT"
+
+    # the cache follows the platform's own uv.lock, not files of the test project's repository
     - uses: astral-sh/setup-uv@v7
+      with:
+        cache-dependency-glob: ${{ steps.platform.outputs.dir }}/uv.lock
 
     - name: Install the QA platform
       shell: bash
+      env:
+        QA_PLATFORM_DIR: ${{ steps.platform.outputs.dir }}
       run: |
-        platform="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        platform="$QA_PLATFORM_DIR"
         # the exact versions from uv.lock, as tested by the platform's own CI
         uv sync --locked --no-dev --project "$platform"
         echo "$platform/.venv/bin" >> "$GITHUB_PATH"
@@ -124,7 +134,7 @@ runs:
 
     - name: Upload reports and evidence
       if: always()
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.artifact-name }}
         path: |
