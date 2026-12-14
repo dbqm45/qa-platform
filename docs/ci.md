@@ -90,7 +90,7 @@ To keep the runs and their reports in DI Quality, create an upload token on the
 project's page there and give the action its two inputs:
 
 ```yaml
-- uses: dbqm45/qa-platform/.github/actions/qa-test@v0.3.0
+- uses: dbqm45/qa-platform/.github/actions/qa-test@v0.2.3   # quality-* inputs since 0.2.3
   with:
     environment: qa
     args: --repo acme/shop --commit ${{ env.APP_SHA }} --change CHG-12
