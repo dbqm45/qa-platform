@@ -113,6 +113,8 @@ Feature: PAY-124 Retry payment
 - `@KEY` (`[A-Z][A-Z0-9]+-n`) names a story or task; `@KEY:AC-n` one of its
   acceptance criteria. Any other tag is left alone. Feature and Rule tags apply
   to every scenario under them.
+- `qa story show KEY` prints a story's criteria with their ids, read from DI
+  Definition ([configuration.md](configuration.md#reading-stories-from-di-definition)).
 - The story keys become the `items` of the result sent to pdi when `--item` is
   not given ([configuration.md](configuration.md#sending-results-to-pdi)).
 - In the [JUnit XML](execution.md#junit-xml) report each test case names its

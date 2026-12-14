@@ -279,6 +279,10 @@ suite (a code confirmed in the browser, no password), so the result also says wh
 started the run (`started_by`); `qa whoami`, `qa logout`. CI needs no login:
 [`docs/configuration.md`](docs/configuration.md#signing-in-to-the-suite).
 
+`uv run qa story show PAY-124` prints a story from DI Definition with its acceptance criteria numbered
+`AC-1…AC-n`, as scenario tags name them (`QA_DEFINITION_URL`, `QA_DEFINITION_TOKEN`, or `--file` for a saved
+answer): [`docs/configuration.md`](docs/configuration.md#reading-stories-from-di-definition).
+
 ## Secrets
 
 Reference credentials as `${NAME}` environment variables; secrets are masked in

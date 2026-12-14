@@ -239,6 +239,47 @@ signature is not checked; its `iss`, `aud`/`azp` (the client), `exp` and
 `qa execution publish` sends a stored execution without `started_by`: the
 person signed in now need not be the one who ran it.
 
+## Reading stories from DI Definition
+
+`qa story show KEY` shows a story the way scenarios are designed from it: its
+title, DI Definition's readiness (with the reasons it is not ready) and its
+acceptance criteria numbered `AC-1…AC-n`, split into Given / When / Then where
+the criterion is written that way. These ids are the ones scenario tags use
+(`@PAY-124:AC-2`, [scenarios.md](scenarios.md#stories-and-acceptance-criteria)).
+
+```bash
+QA_DEFINITION_URL=https://definition.example.com qa story show PAY-125
+```
+
+```
+PAY-125  Retry payment  (story, not ready)
+https://jira.example.com/browse/PAY-125
+  blocking: Idempotency strategy missing
+
+AC-1  gwt
+  Given a failed payment
+  When the user taps Retry
+  Then the payment is sent again
+
+AC-2  free
+  While retrying, the Retry button is disabled
+```
+
+| Variable | Meaning |
+|----------|---------|
+| `QA_DEFINITION_URL` | DI Definition's address, without `/api`, e.g. `https://definition.example.com`. `https://` only; `http://` for `localhost`, `127.0.0.1` and `::1`. No credentials, query or fragment. |
+| `QA_DEFINITION_TOKEN` | Optional: sent as `Authorization: Bearer` when DI Definition asks for a token (its `CI_READ_TOKEN`, or a machine token). A secret: never printed; a message that would show it shows `********`. |
+| `QA_DEFINITION_WORKSPACE` | Optional: a workspace other than the default one (`team-a`); the story is then read from `/api/w/<workspace>/items/<KEY>`. |
+
+The command reads `GET /api/items/<KEY>` once: no redirects are followed, the
+answer may take 15 seconds and 5 MB at most, and a refusal names its reason
+(`HTTP 401`: the token is missing or not accepted; `HTTP 404: No work item
+PAY-999`). Offline, `--file answer.json` reads the same answer saved to a file
+(or only its `source` object, which has no readiness). Criteria that come
+without `AC-n` ids (an older DI Definition numbered only the criteria of
+Jira stories it read itself) are listed on stderr as a warning: no scenario
+can name them.
+
 ## Inspecting the configuration
 
 `qa project show [-c PATH]` prints the project, its repositories,
