@@ -203,22 +203,45 @@ variables only, never in `qa.yaml`:
 | Variable | Meaning |
 |----------|---------|
 | `QA_QUALITY_URL` | Address of DI Quality, e.g. `https://quality.example.com`. `https://` only; `http://` is accepted for `localhost`, `127.0.0.1` and `::1`. No credentials, query or fragment. |
-| `QA_QUALITY_TOKEN` | An upload token of the project (`dqu_…`). An editor or admin of the organization creates it on the project's page in DI Quality, where it is shown once together with both lines. A secret: never printed, logged or stored. |
+| `QA_QUALITY_TOKEN` | For CI: an upload token of the project (`dqu_…`). An editor or admin of the organization creates it on the project's page in DI Quality, where it is shown once together with both lines. A secret: never printed, logged or stored. Without it, the run goes in the name of the person signed in with [`qa login`](#signing-in-to-the-suite). |
+| `QA_QUALITY_ORG` | Optional, with `qa login` only: the organization (its alias in the suite, e.g. `acme`) whose project gets the run, when the project id is in more than one of yours. |
 
-The project in DI Quality is the token's: its identifier must be `project.id`
-of `qa.yaml`, or DI Quality refuses the run. Tokens last 30, 90 or 365 days;
-an expired or revoked one is refused with `HTTP 401` and a new one is made on
-the project's page.
+There are two ways to send a run:
 
-With both variables set, `qa test` and `qa rerun` upload one run per executed
-specification; with neither, nothing is uploaded and nothing is printed; with
-only one, a token of another form or an invalid address, the problem is
-printed on stderr and nothing is uploaded. `--upload` / `--no-upload` override
-the default for one run. Uploading never changes the exit code of a test run:
-a failure is printed on stderr as `quality: <execution id> not uploaded:
-<reason>`, and the token never appears in it.
+- **From your own computer, signed in** (since `qa` 0.2.5): set only
+  `QA_QUALITY_URL` and sign in with `qa login`. Each run goes in your name, with
+  the session's fresh access token (refreshed before each upload, never
+  stored). DI Quality takes it into the project whose id is `project.id` of
+  `qa.yaml`, in an organization where you are an editor or admin of DI
+  Quality; when that id is in several of your organizations, it answers
+  `HTTP 409` and `QA_QUALITY_ORG` names one (sent as the header
+  `X-Quality-Organization`). A session from `qa` before 0.2.5 asked for no
+  organizations: `qa login` again. Needs DI Quality 0.1.5.
+- **From CI, with an upload token**: set `QA_QUALITY_URL` and
+  `QA_QUALITY_TOKEN` ([ci.md](ci.md)). The project in DI Quality is the token's:
+  its identifier must be `project.id` of `qa.yaml`, or DI Quality refuses the
+  run. Tokens last 30, 90 or 365 days; an expired or revoked one is refused with
+  `HTTP 401` and a new one is made on the project's page. When the token is
+  set, it is used even if someone is signed in, and `QA_QUALITY_ORG` is not
+  sent.
+
+With `QA_QUALITY_URL` set, `qa test` and `qa rerun` upload one run per executed
+specification; without it, nothing is uploaded and nothing is printed; a token
+without the address, a token of another form, an invalid address or
+organization, or neither a token nor a sign-in is printed on stderr and nothing
+is uploaded. `--upload` / `--no-upload` override the default for one run.
+Uploading never changes the exit code of a test run: a failure is printed on
+stderr as `quality: <execution id> not uploaded: <reason>`, and no token ever
+appears in it.
 
 ```bash
+# On your own computer
+export QA_SUITE_ISSUER=https://id.example.com/realms/suite
+export QA_QUALITY_URL=https://quality.example.com
+qa login
+qa test -s checkout.feature -e qa --change CHG-12
+
+# In CI
 export QA_QUALITY_URL=https://quality.example.com
 export QA_QUALITY_TOKEN=...   # from your secret store
 qa test -s checkout.feature -e qa --change CHG-12
@@ -229,12 +252,15 @@ quality: uploaded 20261201-093000-1a2b3c (HTTP 201): https://quality.example.com
 ```
 
 `qa execution upload <id>` uploads a stored execution (again), e.g. when DI
-Quality was unreachable; it exits with `1` if the run was not uploaded. A run
+Quality was unreachable, with the token or in your name like `qa test`; it
+exits with `1` if the run was not uploaded. A run
 uploaded again replaces the stored one (`HTTP 200`, "uploaded again
 (replaced)"). A stored execution is uploaded without JUnit XML.
 
 **What is sent.** One `POST <QA_QUALITY_URL>/api/v1/executions` per execution
-with `authorization: Bearer <token>` and a JSON body:
+with `authorization: Bearer <upload token or your access token>` (and
+`x-quality-organization: <QA_QUALITY_ORG>` when signed in and set) and a JSON
+body:
 
 | Field | From |
 |-------|------|
@@ -249,8 +275,10 @@ A run larger than 20 MB is not sent. A `201` is a new run and a `200` one sent
 before; both name the run's page in DI Quality. A network error or a 5xx is
 retried twice (after 1 and 2 seconds); a `429` is retried after its
 `Retry-After` when that is 10 seconds or less, and otherwise reported with the
-wait; any other answer (`401` token, `413` too large, `422` refused run) stops
-at once and is reported with DI Quality's reason. Redirects are not followed.
+wait; any other answer (`401` token or sign-in, `403` no editor or admin role,
+`404` no such project in your organizations, `409` the project is in several,
+`413` too large, `422` refused run) stops at once and is reported with DI
+Quality's reason. Redirects are not followed.
 
 **With pdi too.** When both are configured, each execution is uploaded first
 and then sent to pdi, and the event's `report_url` is the run's page from the
@@ -264,7 +292,8 @@ only `https://`.
 
 On your own computer `qa login` signs you in to the suite's identity service
 (DI Identity), so pdi shows who started a run next to its result at the gate
-(`started_by`). There is no password here: the command shows a code, you
+(`started_by`), and DI Quality takes your runs in your name without an upload
+token ([above](#uploading-runs-to-di-quality)). There is no password here: the command shows a code, you
 confirm it in any browser (signing in with Google through DI Identity), and
 the command waits for it (the OAuth 2.0 device authorization grant, RFC 8628,
 with PKCE). It works over SSH too. CI needs none of this: without a session
@@ -289,7 +318,9 @@ Signed in as Ola Nowak at https://id.example.com/realms/suite.
 | `QA_SUITE_SESSION_FILE` | Optional: where the session is kept. Default `$XDG_CONFIG_HOME/qa-platform/session.json` (`~/.config/...`). |
 
 **The session.** The file holds the issuer, the client id, your suite id
-(`sub`), your name and the refresh token. Its directory is created `0700` and
+(`sub`), your name, the scope asked for (`openid organization:*` since 0.2.5:
+your organizations and roles, which DI Quality needs) and the refresh token;
+never an access token. Its directory is created `0700` and
 the file `0600`; a session file that other users can read is refused. The
 refresh token is never printed. Before a run's results are sent the session is
 refreshed: only a session the identity service still accepts gives

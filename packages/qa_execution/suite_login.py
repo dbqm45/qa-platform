@@ -7,9 +7,14 @@ endpoint until they do. It works over SSH and needs no local web server.
 
 What is kept, in ``$XDG_CONFIG_HOME/qa-platform/session.json`` (directory
 0700, file 0600; ``QA_SUITE_SESSION_FILE`` overrides the path): the issuer,
-the client id, the person's ``sub`` and name, and the refresh token. The
-refresh token is never printed. Before a run's result is sent to pdi the
-session is refreshed; only a session that refreshes gives ``started_by``.
+the client id, the person's ``sub`` and name, the scope asked for and the
+refresh token. No token is ever printed, and the access token is never stored.
+Before a run's result is sent the session is refreshed; only a session that
+refreshes gives ``started_by``, and its fresh access token is what DI Quality
+takes a run with when ``QA_QUALITY_TOKEN`` is not set. Since 0.2.5 the sign-in
+asks for ``organization:*`` too (DI Quality needs the person's roles in each
+organization); an older session has only ``openid`` and is told to sign in again
+before it can upload.
 
 The ID token is read without checking its signature: it comes straight from
 the issuer's token endpoint over TLS (OpenID Connect Core 3.1.3.7), and its
@@ -39,7 +44,10 @@ ISSUER_VARIABLE = "QA_SUITE_ISSUER"
 CLIENT_ID_VARIABLE = "QA_SUITE_CLIENT_ID"
 SESSION_FILE_VARIABLE = "QA_SUITE_SESSION_FILE"
 DEFAULT_CLIENT_ID = "di-quality-cli"
-SCOPE = "openid"
+SCOPE = "openid organization:*"
+OLD_SCOPE = "openid"
+"""The scope of a session from qa before 0.2.5 (no ``scope`` in its file)."""
+ORGANIZATIONS_SCOPE = "organization:*"
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -86,10 +94,17 @@ class Session:
     sub: str
     name: str
     refresh_token: str = field(repr=False)
+    scope: str = SCOPE
+    access_token: str | None = field(default=None, repr=False, compare=False)
+    """From the token endpoint's last answer; short-lived, never written to the session file."""
 
     def actor(self) -> dict[str, str]:
         """The contract's ``actor`` of this person (``started_by``)."""
         return {"name": self.name, "id": self.sub, "kind": "human"}
+
+    def names_organizations(self) -> bool:
+        """Whether its tokens carry the person's organizations and roles (``organization:*``)."""
+        return ORGANIZATIONS_SCOPE in self.scope.split()
 
 
 # --- Configuration ------------------------------------------------------------
@@ -281,11 +296,12 @@ def refresh(
 ) -> Session:
     """A fresh session, proving the identity service still accepts this one."""
     endpoints = discover(session.issuer, transport=transport)
+    # No scope: the refresh keeps what the sign-in granted (RFC 6749 6), so a session from
+    # before 0.2.5 still refreshes for started_by.
     form = {
         "grant_type": "refresh_token",
         "refresh_token": session.refresh_token,
         "client_id": session.client_id,
-        "scope": SCOPE,
     }
     try:
         with _client(transport) as client:
@@ -298,7 +314,12 @@ def refresh(
             raise SessionExpired("the sign-in has expired; run qa login again")
         raise LoginError(f"the identity service refused the session: {_oauth_error(body)}")
     renewed = _session(
-        session.issuer, session.client_id, body, clock, refresh_token=session.refresh_token
+        session.issuer,
+        session.client_id,
+        body,
+        clock,
+        refresh_token=session.refresh_token,
+        scope=session.scope,
     )
     if renewed.sub != session.sub:
         raise LoginError("the identity service answered for another person; run qa login again")
@@ -341,6 +362,7 @@ def _session(
     clock: Callable[[], float],
     *,
     refresh_token: str | None = None,
+    scope: str = SCOPE,
 ) -> Session:
     token = body.get("refresh_token") or refresh_token
     if not isinstance(token, str) or not token:
@@ -357,7 +379,16 @@ def _session(
         ),
         claims["sub"],
     )
-    return Session(issuer, client_id, claims["sub"], " ".join(name.split())[:MAX_NAME], token)
+    access = body.get("access_token")
+    return Session(
+        issuer,
+        client_id,
+        claims["sub"],
+        " ".join(name.split())[:MAX_NAME],
+        token,
+        scope,
+        access if isinstance(access, str) and access else None,
+    )
 
 
 def id_token_claims(id_token: str, *, issuer: str, client_id: str, now: float) -> dict[str, Any]:
@@ -398,6 +429,7 @@ def save_session(path: Path, session: Session) -> None:
         "sub": session.sub,
         "name": session.name,
         "refresh_token": session.refresh_token,
+        "scope": session.scope,
     }
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".session-", suffix=".tmp")
     try:
@@ -427,12 +459,19 @@ def load_session(path: Path) -> Session | None:
             sub=data["sub"],
             name=data["name"],
             refresh_token=data["refresh_token"],
+            scope=data.get("scope", OLD_SCOPE),
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         raise LoginError(f"{path} is not a qa session; run qa logout, then qa login") from None
     if not all(
         isinstance(v, str) and v
-        for v in (session.client_id, session.sub, session.name, session.refresh_token)
+        for v in (
+            session.client_id,
+            session.sub,
+            session.name,
+            session.refresh_token,
+            session.scope,
+        )
     ):
         raise LoginError(f"{path} is not a qa session; run qa logout, then qa login")
     return session
@@ -449,10 +488,10 @@ def remove_session(path: Path) -> bool:
 # --- Who started a run -------------------------------------------------------------
 
 
-def current_actor(
+def signed_in(
     env: Mapping[str, str], *, transport: httpx.BaseTransport | None = None
-) -> tuple[dict[str, str] | None, str | None]:
-    """``(started_by, None)`` for a signed-in person whose session refreshes, else ``(None, why)``.
+) -> tuple[Session | None, str | None]:
+    """``(session, None)``, refreshed and with a fresh access token, else ``(None, why)``.
 
     No session at all is ``(None, None)``: nothing to say (CI, or a person who never signed in).
     """
@@ -465,7 +504,17 @@ def current_actor(
         if renewed.refresh_token != session.refresh_token or renewed.name != session.name:
             save_session(path, renewed)
     except LoginError as error:
-        return None, f"started_by left out: {error}"
+        return None, str(error)
     except OSError as error:
-        return None, f"started_by left out: cannot read or write {path} ({error.strerror})"
-    return renewed.actor(), None
+        return None, f"cannot read or write {path} ({error.strerror})"
+    return renewed, None
+
+
+def current_actor(
+    env: Mapping[str, str], *, transport: httpx.BaseTransport | None = None
+) -> tuple[dict[str, str] | None, str | None]:
+    """``(started_by, None)`` for a signed-in person whose session refreshes, else (None, why)."""
+    session, why = signed_in(env, transport=transport)
+    if session is None:
+        return None, f"started_by left out: {why}" if why else None
+    return session.actor(), None

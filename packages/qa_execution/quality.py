@@ -1,20 +1,28 @@
 """Upload a finished execution to DI Quality, the suite's service for test results and reports.
 
 Opt-in: nothing is sent unless ``QA_QUALITY_URL`` (the service, https; http only
-for localhost) and ``QA_QUALITY_TOKEN`` (an upload token of the project,
-``dqu_…``, created on the project's page in DI Quality) are set. One request per
-execution:
+for localhost) is set. Then one of two credentials:
+
+- ``QA_QUALITY_TOKEN``, an upload token of the project (``dqu_…``, created on the
+  project's page in DI Quality): for CI. The project is the token's; DI Quality
+  refuses a run of another project (422).
+- without it, the person signed in with ``qa login``: the session's fresh access
+  token, so the run is sent in their name (since 0.2.5). DI Quality finds the
+  project by qa.yaml's ``project.id`` in an organization where the person is an
+  editor or admin; when the id is in several, ``QA_QUALITY_ORG`` names one
+  (header ``X-Quality-Organization``).
+
+One request per execution:
 
     POST <QA_QUALITY_URL>/api/v1/executions
     authorization: Bearer <token>
     { "results": <results.json>, "report_html": <report.html>,
       "junit_xml": <JUnit XML>?, "context": { repo, commit, change, items, started_by }? }
 
-The project is the token's; DI Quality refuses a run of another project (422).
 ``201`` is a new run, ``200`` a run sent again (it replaces the stored one); both
 answer ``{"url": ...}``, the run's page. A network error or a 5xx is retried with
 backoff, a 429 after its ``Retry-After`` when that is short; any other answer
-stops. The token never appears in messages, output or logs.
+stops. No token ever appears in messages, output or logs.
 """
 
 import json
@@ -37,8 +45,13 @@ from qa_schemas.results import ExecutionReport
 
 URL_VARIABLE = "QA_QUALITY_URL"
 TOKEN_VARIABLE = "QA_QUALITY_TOKEN"
+ORGANIZATION_VARIABLE = "QA_QUALITY_ORG"
+ORGANIZATION_HEADER = "x-quality-organization"
 API_PATH = "/api/v1/executions"
 TOKEN_PATTERN = re.compile(r"^dqu_[A-Za-z0-9_-]{43}$")
+ORGANIZATION_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+"""An organization's alias in the suite, as DI Quality checks it."""
+SIGN_IN_HINT = f"sign in with qa login, or set {TOKEN_VARIABLE}"
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 """DI Quality's limit for one request body; a larger run is refused before sending."""
@@ -59,7 +72,17 @@ class UploadError(Exception):
 class QualitySettings:
     endpoint: str
     """``<QA_QUALITY_URL>/api/v1/executions``."""
-    token: str = field(repr=False)
+    token: str | None = field(repr=False)
+    """The upload token; None: the person signed in with qa login (``as_person()``)."""
+    organization: str | None = None
+    """``QA_QUALITY_ORG``: which of the person's organizations holds the project."""
+    person: bool = False
+    """The token is a person's access token from qa login, not an upload token."""
+
+
+def as_person(settings: QualitySettings, access_token: str) -> QualitySettings:
+    """The settings that send runs in the name of the person signed in with qa login."""
+    return QualitySettings(settings.endpoint, access_token, settings.organization, person=True)
 
 
 @dataclass(frozen=True)
@@ -73,20 +96,28 @@ class Upload:
 
 
 def settings_from_env(env: Mapping[str, str]) -> QualitySettings | None:
-    """None when DI Quality is not configured (neither variable set); UploadError when half is."""
+    """None when DI Quality is not configured; UploadError when the settings are wrong.
+
+    Without ``QA_QUALITY_TOKEN`` the settings have no token: the run goes in the name of
+    the person signed in with qa login, whose access token ``as_person()`` adds.
+    """
     url = env.get(URL_VARIABLE, "").strip()
     token = env.get(TOKEN_VARIABLE, "").strip()
+    organization = env.get(ORGANIZATION_VARIABLE, "").strip() or None
     if not url and not token:
         return None
     if not url:
         raise UploadError(f"{TOKEN_VARIABLE} is set but {URL_VARIABLE} is not")
-    if not token:
-        raise UploadError(f"{URL_VARIABLE} is set but {TOKEN_VARIABLE} is not")
-    if not TOKEN_PATTERN.fullmatch(token):
+    if token and not TOKEN_PATTERN.fullmatch(token):
         raise UploadError(
             f"{TOKEN_VARIABLE} is not a DI Quality upload token (dqu_…, from the project's page)"
         )
-    return QualitySettings(executions_endpoint(url), token)
+    if organization is not None and not ORGANIZATION_PATTERN.fullmatch(organization):
+        raise UploadError(
+            f"{ORGANIZATION_VARIABLE} is not an organization's alias (lower-case letters, digits "
+            "and -)"
+        )
+    return QualitySettings(executions_endpoint(url), token or None, organization)
 
 
 def executions_endpoint(base: str) -> str:
@@ -180,10 +211,15 @@ def send_upload(
 ) -> tuple[int, str | None, int]:
     """POST the run; ``(status, url, attempts)`` on a 200 or 201, else UploadError."""
     wait = sleep or time.sleep
+    token = settings.token
+    if token is None:
+        raise UploadError(f"no credential for DI Quality: {SIGN_IN_HINT}")
     headers = {
-        "authorization": f"Bearer {settings.token}",
+        "authorization": f"Bearer {token}",
         "content-type": "application/json",
     }
+    if settings.person and settings.organization is not None:
+        headers[ORGANIZATION_HEADER] = settings.organization
     problem = ""
     with httpx.Client(
         timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=False, transport=transport
@@ -198,7 +234,7 @@ def send_upload(
                 status = response.status_code
                 if status in (200, 201):
                     return status, _url(response), attempt
-                detail = _detail(response, settings.token)
+                detail = _detail(response, token)
                 if status == 429:
                     retry_after = _retry_after(response)
                     if retry_after is None or retry_after > MAX_RETRY_AFTER_SECONDS:
@@ -211,18 +247,22 @@ def send_upload(
                 elif status >= 500:
                     problem = f"HTTP {status}{detail}"
                 else:
-                    raise UploadError(_refusal(status, detail))
+                    raise UploadError(_refusal(status, detail, person=settings.person))
             if attempt < ATTEMPTS:
                 wait(delay)
     raise UploadError(f"DI Quality did not take the run after {ATTEMPTS} attempts: {problem}")
 
 
-def _refusal(status: int, detail: str) -> str:
+def _refusal(status: int, detail: str, *, person: bool = False) -> str:
+    if status == 401 and person:
+        return f"DI Quality refused your sign-in (HTTP 401{detail})"
     if status == 401:
         return (
             f"DI Quality refused the token (HTTP 401{detail}); create a new upload token "
             "on the project's page"
         )
+    if status in (403, 404, 409) and person:
+        return f"DI Quality refused the run (HTTP {status}{detail})"
     if status == 413:
         return f"the run is larger than DI Quality takes (HTTP 413{detail})"
     if status == 422:

@@ -100,7 +100,9 @@ project's page there and give the action its two inputs:
 
 The inputs set `QA_QUALITY_URL` and `QA_QUALITY_TOKEN` for the run
 ([configuration.md](configuration.md#uploading-runs-to-di-quality)); left
-empty, the job's own environment is used. Each `qa test` uploads one run per
+empty, the job's own environment is used. CI always needs the token: `qa login`
+is for people on their own computers, so without a token the log says
+`quality: ... not uploaded: sign in with qa login, or set QA_QUALITY_TOKEN`. Each `qa test` uploads one run per
 executed specification with its report and JUnit XML, and prints the run's
 page. With pdi configured as well, the upload goes first and the
 `tests.completed` event links that page as its `report_url`, so the result at
