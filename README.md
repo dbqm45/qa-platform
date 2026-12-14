@@ -295,6 +295,8 @@ API to try the platform on; see [`examples/README.md`](examples/README.md).
 
 The full task backlog lives in [`docs/backlog.md`](docs/backlog.md); the MVP
 review (scope, known limitations, next steps) in [`docs/mvp-review.md`](docs/mvp-review.md).
+The next feature, scenario drafts from a story's acceptance criteria (`qa scenario draft`), is planned in
+[`docs/plan-scenario-draft.pl.md`](docs/plan-scenario-draft.pl.md) (in Polish, like the suite's design documents).
 
 **First milestone:** execute one Gherkin login scenario against a local
 application using Playwright, save a screenshot and generate a test report.

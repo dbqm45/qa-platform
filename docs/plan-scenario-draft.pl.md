@@ -1,0 +1,137 @@
+# Plan: `qa scenario draft` — scenariusze testów z kryteriów akceptacji
+
+Stan: 2026-12-14, decyzje D-1…D-5 przyjęte przez właściciela tego samego dnia (pkt 11). Repozytorium:
+dbqm45/qa-platform (DI Quality).
+
+## 1. Problem
+
+DI Quality umie uruchamiać scenariusze Gherkin, zbierać dowody i wysyłać wynik do DI Decision (`tests.completed`), ale
+żaden produkt suity nie ma jeszcze ani jednego scenariusza. Pisanie ich od zera jest tym krokiem, na którym wszystko
+staje. Tymczasem DI Definition zna już kryteria akceptacji gotowych historyjek (`AC-1…AC-n`, z rozbiciem na Given /
+When / Then), a jego karta „Acceptance criteria ↔ tests” czeka na wyniki testów nazwane `KLUCZ/AC-n`.
+
+Cel: z gotowej historyjki do uruchamialnych scenariuszy z jawnym śladem do kryteriów, z człowiekiem, który zatwierdza
+każdy krok, i bez dopisywania wymagań, których nie ma w historyjce.
+
+Wzorzec: przepływ „lista testów → akceptacja → kroki → akceptacja → zapis” i zasady projektowania testów z narzędzia
+zespołu EVAPL (przegląd 2026-12-14). Bierzemy pomysły, nie pliki: tamto narzędzie pisze do Xray, my piszemy Gherkin.
+
+## 2. Co już jest (fakty)
+
+| Element | Gdzie | Co daje |
+|---|---|---|
+| Kryteria z identyfikatorami | DI Definition, `GET /api/items/:key` → `source.acScenarios[]` (`id` = `AC-n`, `format`, `given[]`, `when`, `then[]`, `text`) oraz `item.readiness` | wejście: co testować i czy historyjka jest gotowa |
+| Odczyt API DI Definition | `CI_READ_TOKEN` albo token maszyny w trybie kont (`Authorization: Bearer`); na produkcji odczyt bez tokenu to 401 | dostęp z `qa`: decyzja D-2 |
+| Ślad kryterium do testu | DI Definition czyta JUnit XML; nazwa albo klasa testu z `KLUCZ/AC-n` łączy test z kryterium; reguły TEST-001…003 | wyjście: karta „AC ↔ tests” |
+| Wynik dla bramki | `qa test --change CHG-n --item KEY` → `tests.completed` do pdi | wyjście: dowód przy bramce w DI Decision |
+| Słownik kroków | `docs/steps.md`: nawigacja, interakcje, asercje UI, żądania i asercje API; lokatory `testid:`, `role:`, `label:`, `text:`, `css:` | scenariusz musi używać tych kroków, inaczej się nie skompiluje |
+| Tagi scenariuszy | dozwolone znaki: litery, cyfry, `.`, `:`, `-`, `_` (bez `/`); trafiają do `metadata.tags` | nośnik śladu w pliku `.feature` |
+| Kompilacja | `qa scenario compile` nazywa kroki bez implementacji | scenariusz-szkic jest widoczny jako niegotowy, nie jako zielony |
+
+## 3. Przepływ
+
+```
+qa scenario draft PAY-124
+  1. pobierz historyjkę z DI Definition (albo z pliku, D-2); odmów, jeśli NOT READY (pokaż powody, D-1)
+  2. lista testów: na każde AC co najmniej jeden pozytywny; negatywne i brzegowe tylko z treści AC
+  3. bramka 1 (człowiek): tabela AC × test × typ × „automatyzować?” — OK / popraw / usuń
+  4. kroki tylko dla zatwierdzonych: Given/When/Then w słowniku qa; czego nie da się wyrazić, zostaje
+     jako krok-szkic z TODO
+  5. sprawdzenia mechaniczne: każde AC ma test, brak duplikatów, nic spoza historyjki, plik się waliduje
+  6. bramka 2 (człowiek): tylko scenariusze oznaczone do uwagi
+  7. zapis: qa/scenarios/<KLUCZ>.feature w repo produktu (D-4): nowy plik albo różnica do istniejącego,
+     nigdy cicha nadpisówka
+```
+
+Ponowne uruchomienie dla tej samej historyjki to synchronizacja (pkt 6): pokazuje tylko różnicę.
+
+## 4. Wyjście
+
+```gherkin
+@PAY-124
+Feature: PAY-124 Retry payment
+
+  # AC-2: Given a failed card payment, when the user taps Retry, then the payment is sent again
+  @PAY-124:AC-2 @pos
+  Scenario: PAY-124/AC-2 Retry sends the payment again
+    Given the user opens "/checkout/failed"
+    When the user clicks "role:button=Retry"
+    Then the page shows "Payment sent"
+```
+
+- Ślad w tagu `@KLUCZ:AC-n` (tag nie może mieć `/`) i w nazwie scenariusza `KLUCZ/AC-n …`, której szuka DI Definition.
+- Nowa opcja `qa test --junit PLIK`: JUnit XML z nazwą przypadku = nazwa scenariusza, więc karta „AC ↔ tests” działa
+  bez zmian w DI Definition.
+- `--item` do `tests.completed` uzupełnia się sam z tagów `@KLUCZ` (jawne `--item` dalej wygrywa).
+- Treść kryterium w komentarzu nad scenariuszem: przegląd w PR widzi, co test sprawdza i skąd się wziął.
+
+## 5. Deterministycznie albo z LLM
+
+Zasada qa-platform: rdzeń działa bez LLM. Proponuję dwa poziomy:
+
+- **Bez LLM (zawsze):** AC w formie Given/When/Then staje się jednym pozytywnym scenariuszem-szkicem. Zdania kryterium
+  trafiają jako kroki; te, które pasują do słownika qa, są gotowe, reszta jest oznaczona `# TODO: krok spoza słownika`.
+  Kompilacja pokazuje je jako niegotowe. Kryterium w wolnej formie daje pusty scenariusz z treścią AC w komentarzu.
+- **Z LLM (opcjonalnie, `--assist`):** propozycje przypadków negatywnych i brzegowych oraz kroków w słowniku qa. Model
+  dostaje tylko tekst historyjki, listę kroków i, jeśli podano, mapę ekranu (`--pages FILE`: adresy, lokatory). Każda
+  propozycja musi cytować zdanie z historyjki; propozycja bez cytatu, którego nie ma w źródle, jest odrzucana. Wynik
+  ma kształt JSON sprawdzany schematem; zły JSON to błąd, nie zgadywanie.
+
+## 6. Synchronizacja po zmianie historyjki
+
+Dla istniejącego `qa/scenarios/<KLUCZ>.feature`: każdy scenariusz z tagiem `@KLUCZ:AC-n` dostaje stan
+`ZOSTAW` (kryterium bez zmian), `DO PRZEGLĄDU` (treść kryterium się zmieniła: inny komentarz niż AC), `DODAJ` (nowe
+kryterium bez scenariusza) albo `USUŃ` (kryterium zniknęło, jak reguła TEST-003). Zmiany tylko po akceptacji
+pozycji; scenariusz do usunięcia najpierw dostaje tag `@obsolete` i komentarz z datą, a znika w następnym kroku.
+
+## 7. Zasady projektowania (do `docs/test-design.md`)
+
+- Wyrocznią jest wymaganie, nigdy obecne zachowanie aplikacji ani kod.
+- Jeden scenariusz sprawdza jedno kryterium albo jedno zachowanie; zwykle 2–7 kroków.
+- Każde AC ma co najmniej jeden scenariusz `@pos`; `@neg` i `@edge` tylko tam, gdzie AC je uzasadnia; limit
+  scenariuszy na jedno AC w `qa.yaml` (domyślnie 4).
+- Dokładne etykiety i komunikaty z historyjki albo projektu; adresy i kody HTTP z kontraktu OpenAPI.
+- Asynchroniczność: czekanie na stan, nie na czas.
+- „Automatyzować?”: tak dla powtarzalnych, tanich, z wynikiem w tekście, stanie, adresie albo kodzie HTTP; nie dla
+  wyglądu i oceny człowieka; „później”, gdy blokuje niedostępny system albo niejasne wymaganie.
+
+## 8. Kroki (każdy osobnym PR)
+
+| Krok | Zakres | Typ |
+|---|---|---|
+| D1 | `qa test --junit PLIK` i tagi `@KLUCZ` / `@KLUCZ:AC-n` → `items` w `tests.completed` | `feat(cli)` |
+| D2 | Źródło historyjki: klient API DI Definition (`QA_DEFINITION_TOKEN`, D-2) i plik JSON w kształcie `source` (offline, testy) | `feat(cli)` |
+| D3 | `qa scenario draft <KLUCZ>` bez LLM: lista, bramka 1, szkic, sprawdzenia, zapis; `docs/test-design.md` | `feat(cli)` |
+| D4 | Synchronizacja (pkt 6) | `feat(cli)` |
+| D5 | `--assist` z LLM przez API Anthropic (pkt 5, D-3), za opcją, z zestawem wzorcowym przed włączeniem domyślnie | `feat(cli)` |
+| P | Pilotaż w Sprintdecku: 3–5 historyjek, scenariusze z D3 w `qa/`, akcja `qa-test@vX.Y.Z` w CI, wynik do pdi | osobne repo |
+
+D1 przydaje się od razu, nawet bez reszty: scenariusze pisane ręcznie też zaczną zasilać kartę „AC ↔ tests”.
+
+## 9. Testy
+
+- D1: JUnit zgodny z parserem DI Definition (ta sama próbka co jego `fixtures/junit`), tagi → `items`, znaki
+  specjalne w nazwach.
+- D2: klient z fałszywym serwerem (200, 401 bez tokenu w komunikacie, 404, zły kształt), plik offline.
+- D3: AC w GWT, EARS i wolnej formie (próbki z zestawu `story-shape` kontraktu suity), kroki ze słownika i spoza
+  niego, bramki jako wejście z pliku odpowiedzi (`--answers`), żeby dało się je testować bez terminala.
+- D4: każda z czterech decyzji, w tym przenumerowane kryteria.
+- D5: odrzucenie propozycji bez cytatu, zły JSON, limit na AC; zestaw wzorcowy 20–30 historyjek przed domyślnym
+  włączeniem.
+
+## 10. Poza zakresem
+
+Xray, Jira i Figma bezpośrednio (źródłem jest DI Definition); generowanie kodu testów w innych językach; uruchamianie
+scenariuszy na produkcji (środowiska chronione już to blokują).
+
+## 11. Decyzje (przyjęte 2026-12-14)
+
+Właściciel przyjął wszystkie rekomendacje. Zmiana którejś z nich to zmiana tego planu w osobnym PR.
+
+| # | Pytanie | Decyzja |
+|---|---|---|
+| D-1 | Czy `draft` ma odmawiać dla historyjki NOT READY? | Tak, z listą powodów; `--force` zostawia ślad w komentarzu pliku. |
+| D-2 | Jak `qa` czyta DI Definition na produkcji? (a) token odczytu `CI_READ_TOKEN` w zmiennej `QA_DEFINITION_TOKEN`; (b) `qa login` i token suity przyjmowany przez DI Definition (zmiana w ci_for_sdlc i di-identity); (c) tylko plik eksportu | Na start (a) i (c); (b) później, gdy DI Definition zacznie przyjmować tokeny innych aplikacji suity. |
+| D-3 | LLM w D5: przez Claude Code (`claude -p`, jak w narzędziu EVAPL), przez API Anthropic, czy wcale? | API Anthropic za opcją, z kluczem w zmiennej środowiskowej; D1–D4 działają bez LLM. |
+| D-4 | Gdzie leżą scenariusze produktu? | W repo produktu (`qa/` z `qa.yaml`), obok kodu, przeglądane w PR. |
+| D-5 | Język scenariuszy | Angielski, jak kod i słownik kroków qa; treść AC w komentarzu w oryginale. |
