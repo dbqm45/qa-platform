@@ -344,3 +344,14 @@ def test_without_a_session_nothing_changes(project: Path, configured: FakePdi) -
     assert result.exit_code == 0, result.output
     assert "started_by" not in configured.events[0]["payload"]
     assert "note" not in result.output
+
+
+def test_items_come_from_the_scenario_tags(project: Path, configured: FakePdi) -> None:
+    (project / "scenarios" / "health.feature").write_text("@PAY-124:AC-1\n" + HEALTH)
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    (event,) = configured.events
+    assert event["payload"]["items"] == ["PAY-124"]
+    assert "pdi: note: items from the scenario's tags: PAY-124" in result.stderr

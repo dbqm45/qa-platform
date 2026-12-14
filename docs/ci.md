@@ -24,12 +24,13 @@ The action:
    `uv.lock` (as tested by the platform's own CI) and, unless
    `browser: "false"`, Chromium;
 2. runs `qa init` (a fresh checkout has no `.qa/`; nothing existing is
-   changed), then `qa test --json` for every matching scenario file; one file that
-   fails does not stop the others;
+   changed), then `qa test --json --junit` for every matching scenario file; one
+   file that fails does not stop the others;
 3. writes the Markdown overview to the job summary and the plain overview to
    the log;
-4. uploads `.qa/executions` (results, HTML reports, evidence, logs) and the
-   JSON summaries as an artifact, also when tests failed;
+4. uploads `.qa/executions` (results, HTML reports, evidence, logs), the
+   JSON summaries and the [JUnit XML](execution.md#junit-xml) reports
+   (`build/qa-junit/`) as an artifact, also when tests failed;
 5. fails the job unless every scenario file was executed and passed.
 
 | Input | Default | Meaning |
@@ -41,7 +42,9 @@ The action:
 | `browser` | `true` | install Chromium |
 | `artifact-name` | `qa-results` | name of the uploaded artifact; use different names when the action runs twice in a job |
 
-Output `ok` is `"true"` if everything passed.
+Outputs: `ok` is `"true"` if everything passed; `junit` is the directory of the
+JUnit XML reports, one per scenario file, for a test report step or for
+DI Definition's "Acceptance criteria ↔ tests" card.
 
 - **Secrets** go into the `env:` of the step, from GitHub secrets, and are
   referenced as `${NAME}` in `qa.yaml` and scenarios; the platform masks them
@@ -89,7 +92,8 @@ The same steps with the CLI, here for any shell-based pipeline:
 qa init .   # a fresh checkout has no .qa/; this only adds what is missing
 status=0
 for file in scenarios/*.feature; do
-  qa test --scenario "$file" --environment staging --json "build/qa/$(basename "$file" .feature).json" || status=1
+  name="$(basename "$file" .feature)"
+  qa test --scenario "$file" --environment staging --json "build/qa/$name.json" --junit "build/qa-junit/$name.xml" || status=1
 done
 qa summary build/qa/*.json --markdown > qa-summary.md
 qa summary build/qa/*.json || status=1

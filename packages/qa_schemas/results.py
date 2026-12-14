@@ -104,6 +104,10 @@ class ExecutionReport(SchemaModel):
     source: SourceReference | None = None
     """The scenario the specification was compiled from, as it was at execution time.
     Absent in files written before it existed."""
+    tags: tuple[str, ...] = ()
+    """The scenario's tags (feature, rule, scenario) at execution time, without ``@``;
+    ``@PAY-124`` and ``@PAY-124:AC-2`` say which story and criterion it covers.
+    Absent in files written before it existed."""
     mocked: tuple[str, ...] = ()
     """Services answered from mock files instead of the real ones (TASK-051)."""
     fingerprint: Fingerprint | None = None

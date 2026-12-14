@@ -151,7 +151,7 @@ not sent. pdi recognises a repeated event by `execution_id`.
 | `--commit SHA` | `subject.commit`. Default: the repository's commit recorded in the execution's [fingerprint](execution.md#fingerprints) (`git rev-parse HEAD` of its local `path` at run time). |
 | `--app-version TEXT` | `subject.version` |
 | `--change CHG-n` | `change`: the change whose gate shows the result |
-| `--item KEY` (repeatable) | `items`: tasks and stories the run covers |
+| `--item KEY` (repeatable) | `items`: tasks and stories the run covers. Default: the story keys of the scenario's `@KEY` and `@KEY:AC-n` tags ([scenarios.md](scenarios.md#stories-and-acceptance-criteria)), without the `--change` key, at most 100; a `pdi: note:` line names them. |
 
 What the event carries, from the execution:
 

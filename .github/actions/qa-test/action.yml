@@ -29,6 +29,9 @@ outputs:
   ok:
     description: '"true" if every scenario file was executed and passed.'
     value: ${{ steps.run.outputs.ok }}
+  junit:
+    description: Directory of the JUnit XML reports, one per scenario file.
+    value: ${{ steps.run.outputs.junit }}
 
 runs:
   using: composite
@@ -61,7 +64,9 @@ runs:
         # a fresh checkout has no .qa/ (it is not committed); init only adds what is missing
         qa init . > /dev/null
         out="build/qa-summaries"
-        rm -rf "$out" && mkdir -p "$out"
+        junit="build/qa-junit"
+        rm -rf "$out" "$junit" && mkdir -p "$out" "$junit"
+        echo "junit=$(pwd)/$junit" >> "$GITHUB_OUTPUT"
         read -ra extra <<< "$QA_ARGS"
         env_args=()
         if [ -n "$QA_ENVIRONMENT" ]; then env_args=(--environment "$QA_ENVIRONMENT"); fi
@@ -78,7 +83,8 @@ runs:
         for file in "${files[@]}"; do
           name="${file//\//__}"
           echo "::group::qa test $file"
-          qa test --scenario "$file" "${env_args[@]}" "${extra[@]}" --json "$out/${name%.*}.json" || true
+          qa test --scenario "$file" "${env_args[@]}" "${extra[@]}" \
+            --json "$out/${name%.*}.json" --junit "$junit/${name%.*}.xml" || true
           echo "::endgroup::"
           # a request that cannot run at all (e.g. unknown environment) writes no summary
           [ -f "$out/${name%.*}.json" ] || missing+=("$file")
@@ -105,6 +111,7 @@ runs:
         path: |
           ${{ inputs.project }}/.qa/executions
           ${{ inputs.project }}/build/qa-summaries
+          ${{ inputs.project }}/build/qa-junit
         if-no-files-found: ignore
 
     - name: Fail if a test did not pass

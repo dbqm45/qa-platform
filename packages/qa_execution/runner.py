@@ -217,6 +217,7 @@ class LocalRunner:
             report = ExecutionReport(
                 execution=self._finish(execution, _overall(results, failure)),
                 source=spec.source,
+                tags=spec.metadata.tags,
                 mocked=tuple(sorted(request.mocks)),
                 fingerprint=self._fingerprint(request),
                 results=tuple(results),

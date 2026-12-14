@@ -99,6 +99,32 @@ Messages are taken from the redacted results, so secrets are masked here as
 everywhere else. `results.json` itself carries `schema_version: 1` too; files
 written before it existed are read as version 1.
 
+### JUnit XML
+
+```bash
+qa test --scenario api.feature --junit build/qa-junit/api.xml
+```
+
+writes the run as JUnit XML too (`qa rerun --junit` as well), the report most CI
+tools show and DI Definition reads for its "Acceptance criteria ↔ tests" card:
+
+- one `<testsuite>` per specification (scenario), named after the feature, with
+  the scenario file as `file`; one `<testcase>` per test case;
+- `classname` is the feature's name, `name` the test case's name; the acceptance
+  criteria of its `@KEY:AC-n` tags that the name does not already say are added
+  in brackets, e.g. `Retry sends the payment again [PAY-124/AC-2]`
+  ([scenarios.md](scenarios.md#stories-and-acceptance-criteria));
+- passed has no child, failed is `<failure>`, error (the test could not be
+  evaluated) is `<error>`, both with the message as `message` and the step and
+  classification in the text; cancelled and not executed specifications are
+  `<skipped>` with the reason;
+- every tag is a `tag` property and the execution id an `execution_id` property;
+- validation errors that blocked the whole file are one `<error>` test case
+  ("the scenario file is valid"), so the report never reads as an empty, green run.
+
+Messages come from the redacted results, as in the JSON summary. Like `--json`,
+the file is written for every run and not when the request itself is invalid.
+
 ### History
 
 ```bash

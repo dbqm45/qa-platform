@@ -259,7 +259,9 @@ uv run qa test --scenario login.feature --environment local
 
 Compiles the file, executes its ready specifications in a browser and stores
 results, evidence, a log and an HTML report in `.qa/executions/<id>/`.
-`uv run qa test --scenario login.feature --json build/qa-summary.json` also writes a versioned JSON summary for CI;
+`uv run qa test --scenario login.feature --json build/qa-summary.json` also writes a versioned JSON summary for CI,
+and `--junit build/junit.xml` a JUnit XML report in which DI Definition links tests to acceptance criteria
+(tags `@PAY-124:AC-2`, [`docs/scenarios.md`](docs/scenarios.md#stories-and-acceptance-criteria));
 `qa summary` combines several, and a GitHub Action runs a whole project in CI
 ([`docs/ci.md`](docs/ci.md)).
 `uv run qa execution list` and `uv run qa execution show <id>` browse the history;
@@ -269,7 +271,7 @@ results, evidence, a log and an HTML report in `.qa/executions/<id>/`.
 
 With `QA_PDI_EVENTS_URL` and `QA_PDI_SIGNING_SECRET` set, `qa test` and
 `qa rerun` also send each execution's result to pdi (DI Decision) as the suite
-contract event `tests.completed` (`--change CHG-n`, `--item KEY`, `--repo`,
+contract event `tests.completed` (`--change CHG-n`, `--item KEY` or the scenario's `@KEY` tags, `--repo`,
 `--commit`; `--no-publish` to skip); `uv run qa execution publish <id>` sends a
 stored one. What is sent and how: [`docs/configuration.md`](docs/configuration.md#sending-results-to-pdi).
 On your own computer `uv run qa login --issuer <suite issuer>` signs you in to the

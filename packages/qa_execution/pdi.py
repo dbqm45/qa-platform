@@ -45,6 +45,7 @@ from qa_reporting.pdi_event import (
     Subject,
     build_event,
 )
+from qa_reporting.traceability import item_keys
 from qa_schemas.project import Project
 from qa_schemas.results import ExecutionReport
 
@@ -111,6 +112,24 @@ def option_problem(options: PublishOptions) -> str | None:
     if len(set(options.items)) > MAX_ITEMS:
         return f"at most {MAX_ITEMS} --item values"
     return None
+
+
+def event_items(
+    report: ExecutionReport, options: PublishOptions
+) -> tuple[tuple[str, ...], str | None]:
+    """The event's ``items`` and a note on where they came from.
+
+    ``--item`` wins; without it, the story keys of the scenario's ``@KEY`` and
+    ``@KEY:AC-n`` tags (the ``--change`` key left out), at most ``MAX_ITEMS``.
+    """
+    if options.items:
+        return tuple(options.items), None
+    keys = [key for key in item_keys(report.tags) if key != options.change]
+    if not keys:
+        return (), None
+    shown = keys[:MAX_ITEMS]
+    more = f" (the first {MAX_ITEMS} of {len(keys)})" if len(keys) > MAX_ITEMS else ""
+    return tuple(shown), f"items from the scenario's tags{more}: {', '.join(shown)}"
 
 
 @dataclass(frozen=True)
@@ -385,6 +404,9 @@ def publish_report(
     ``started_by`` is the signed-in person (``qa_execution.suite_login.current_actor``), if any.
     """
     subject, notes = resolve_subject(report, project, root, options)
+    items, item_note = event_items(report, options)
+    if item_note is not None:
+        notes = (*notes, item_note)
     report_url = (
         f"{settings.report_base_url.rstrip('/')}/{report.execution.id}/report.html"
         if settings.report_base_url
@@ -394,7 +416,7 @@ def publish_report(
         context = EventContext(
             subject=subject,
             change=options.change,
-            items=tuple(options.items),
+            items=items,
             report_url=report_url,
             started_by=started_by,
         )
