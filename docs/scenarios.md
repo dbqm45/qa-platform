@@ -114,7 +114,9 @@ Feature: PAY-124 Retry payment
   acceptance criteria. Any other tag is left alone. Feature and Rule tags apply
   to every scenario under them.
 - `qa story show KEY` prints a story's criteria with their ids, read from DI
-  Definition ([configuration.md](configuration.md#reading-stories-from-di-definition)).
+  Definition ([configuration.md](configuration.md#reading-stories-from-di-definition));
+  `qa scenario draft KEY` writes scenarios from them
+  ([below](#drafting-scenarios-from-a-story)).
 - The story keys become the `items` of the result sent to pdi when `--item` is
   not given ([configuration.md](configuration.md#sending-results-to-pdi)).
 - In the [JUnit XML](execution.md#junit-xml) report each test case names its
@@ -123,6 +125,68 @@ Feature: PAY-124 Retry payment
   readable in any tool.
 - The execution keeps the tags in `results.json`, so `qa rerun` and
   `qa execution publish` use them too.
+
+## Drafting scenarios from a story
+
+`qa scenario draft KEY` writes a first version of `scenarios/KEY.feature` from
+a story's acceptance criteria, read from DI Definition like `qa story show`
+(or a saved answer with `--file`). No LLM is involved: the requirement is the
+oracle, never the application's current behaviour. The rules it follows are in
+[test-design.md](test-design.md).
+
+```bash
+QA_DEFINITION_URL=https://definition.example.com qa scenario draft PAY-125
+```
+
+1. A story DI Definition calls *not ready* is refused, with its reasons;
+   `--force` drafts it anyway and the file says so in a comment.
+2. Each criterion with an `AC-n` id gives one positive scenario, tagged
+   `@KEY:AC-n @pos` and named `KEY/AC-n …`. Criteria without ids are listed as
+   a warning: number them in DI Definition first.
+3. **Gate 1**: a table of the drafts, then one question per criterion:
+   automate it now (`y`), not at all (`n`, e.g. appearance or a person's
+   judgement) or later (`l`). Criteria left out are named in the file's header.
+4. Given / When / Then sentences become steps. A sentence that matches exactly
+   one step of the [dictionary](steps.md) (also with its first letter in lower
+   case or typographic quotes made straight) is a ready step; any other stays
+   as written under a `# TODO` comment, so `qa scenario compile` shows the
+   scenario as **blocked**, never green. A criterion without a result (free
+   text) gets one placeholder step.
+5. The draft is checked before it is written: it parses and validates, every
+   criterion drafted has exactly one scenario, no two scenarios share a name,
+   no tag names another story.
+6. **Gate 2** shows only the scenarios with steps to write, then asks before
+   writing.
+7. An existing file is never replaced silently: an identical draft writes
+   nothing; a different one shows the difference and is refused unless
+   `--overwrite`.
+
+`--yes` answers both gates with yes (scripts, CI); `--output FILE` writes
+elsewhere; `--config` names the project's `qa.yaml`. Every value from the story
+is written on one line, so a title or a criterion cannot add lines of its own.
+
+```gherkin
+# Drafted by `qa scenario draft PAY-125` from DI Definition (https://jira.example.com/browse/PAY-125).
+# Steps under a TODO comment are not qa steps yet: their scenarios compile as blocked.
+# Not automated (later): AC-2: While retrying, the Retry button is disabled
+@PAY-125
+Feature: PAY-125 Retry payment
+
+  # AC-1: Given a failed payment, when the user taps Retry, then the payment is sent again.
+  @PAY-125:AC-1 @pos
+  Scenario: PAY-125/AC-1 the payment is sent again
+    # TODO: not a qa step yet; rewrite it with the steps in docs/steps.md
+    Given a failed payment
+    # TODO: not a qa step yet; rewrite it with the steps in docs/steps.md
+    When the user taps Retry
+    # TODO: not a qa step yet; rewrite it with the steps in docs/steps.md
+    Then the payment is sent again
+```
+
+Rewrite the TODO steps with the dictionary (`Given the user opens "/checkout/failed"`,
+`When the user clicks "role:button=Retry"`, `Then the page shows "Payment sent"`),
+remove their comments and run `qa scenario compile`. Keeping a drafted file in
+step with a story that changed is the next step of the plan (D4).
 
 ## Compiling
 

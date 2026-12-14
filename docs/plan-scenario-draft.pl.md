@@ -108,6 +108,10 @@ pozycji; scenariusz do usunięcia najpierw dostaje tag `@obsolete` i komentarz z
 
 D1 przydaje się od razu, nawet bez reszty: scenariusze pisane ręcznie też zaczną zasilać kartę „AC ↔ tests”.
 
+Stan: D1–D3 zrobione. W D3 bramki czytają odpowiedzi ze standardowego wejścia (testy podają je jak plik), a `--yes`
+przyjmuje wszystko w skryptach, więc osobny plik `--answers` okazał się zbędny. Opis polecenia: `docs/scenarios.md`,
+„Drafting scenarios from a story”.
+
 ## 9. Testy
 
 - D1: JUnit zgodny z parserem DI Definition (ta sama próbka co jego `fixtures/junit`), tagi → `items`, znaki

@@ -1,11 +1,12 @@
 """Entry point of the ``qa`` command."""
 
+import difflib
 import os
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated
 
 import typer
@@ -18,6 +19,7 @@ from qa_core.config_edit import ConfigEditError, add_environment, add_repository
 from qa_core.files import write_text_atomically
 from qa_core.init import InitError, initialize_project
 from qa_core.scenarios.compilation import source_step_key
+from qa_core.scenarios.drafting import Automate, check_draft, draft_scenario, render_feature
 from qa_core.scenarios.service import (
     compile_project,
     specifications_dir,
@@ -418,6 +420,196 @@ def scenario_compile(config: ConfigOption = Path(CONFIG_FILENAME)) -> None:
     typer.echo(f"Specifications written to {output}")
     if not report.ok:
         raise typer.Exit(EXIT_ERROR)
+
+
+_AUTOMATE_ANSWERS = {"y": Automate.YES, "n": Automate.NO, "l": Automate.LATER}
+
+
+@scenario_app.command("draft")
+def scenario_draft(
+    key: Annotated[str, typer.Argument(help="The story's key, e.g. PAY-124.", metavar="KEY")],
+    file: Annotated[
+        Path | None,
+        typer.Option(
+            "--file",
+            help="Read the story from DI Definition's answer saved to this file, not the server.",
+            dir_okay=False,
+        ),
+    ] = None,
+    output: Annotated[
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Write the draft here. Default: <scenario_dir>/<KEY>.feature of the project.",
+            dir_okay=False,
+        ),
+    ] = None,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes", "-y", help="Draft every criterion and write without asking (scripts)."
+        ),
+    ] = False,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force", help="Draft a story DI Definition says is not ready; the file says so."
+        ),
+    ] = False,
+    overwrite: Annotated[
+        bool,
+        typer.Option("--overwrite", help="Replace an existing file, after showing the difference."),
+    ] = False,
+    config: ConfigOption = Path(CONFIG_FILENAME),
+) -> None:
+    """Draft scenarios from a story's acceptance criteria: one positive scenario per AC-n.
+
+    The story comes from DI Definition (as `qa story show`) or a saved answer
+    (--file). A story that is not ready is refused unless --force. Gate 1 asks,
+    per criterion, whether to automate it (yes, no, later); gate 2 shows the
+    scenarios with steps outside qa's dictionary, kept under a TODO comment.
+    An existing file is never replaced without --overwrite.
+    """
+    try:
+        if file is not None:
+            story = read_story_file(file, key)
+            origin = f"the file {file.name}"
+        else:
+            story = fetch_story(check_key(key), definition_settings(os.environ))
+            origin = "DI Definition" + (f" ({story.url})" if story.url else "")
+    except StorySourceError as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(EXIT_ERROR) from None
+
+    with _cli_errors():
+        loaded = load_config(config)
+    root = config.resolve().parent
+    scenario_dir = loaded.project.scenario_dir
+    target = output if output is not None else root / scenario_dir / f"{story.key}.feature"
+
+    _print_story_line(story)
+    if story.readiness == "not_ready" and not force:
+        for reason in story.blocking:
+            typer.echo(f"  blocking: {reason}", err=True)
+        typer.echo(
+            f"Error: {story.key} is not ready in DI Definition; make it ready, or draft it "
+            "anyway with --force (the file says so).",
+            err=True,
+        )
+        raise typer.Exit(EXIT_ERROR)
+    if story.unnumbered:
+        typer.echo(
+            f"Warning: {len(story.unnumbered)} acceptance "
+            f"{'criterion' if len(story.unnumbered) == 1 else 'criteria'} without AC-n ids "
+            "cannot be drafted; number them in DI Definition.",
+            err=True,
+        )
+    if not story.criteria:
+        typer.echo(
+            f"Error: {story.key} has no acceptance criteria with AC-n ids to draft.", err=True
+        )
+        raise typer.Exit(EXIT_ERROR)
+
+    registry = builtin_registry()
+    drafts = [draft_scenario(story, criterion, registry) for criterion in story.criteria]
+
+    # gate 1: what to automate
+    typer.echo("")
+    width = max(len(d.name) for d in drafts)
+    typer.echo(f"  {'Test':<{width}}  Type  Steps")
+    for d in drafts:
+        steps = f"{len(d.steps) - d.todo} ready" + (f", {d.todo} TODO" if d.todo else "")
+        typer.echo(f"  {d.name:<{width}}  pos   {steps}")
+    answers: dict[str, Automate] = {}
+    for d in drafts:
+        if yes:
+            answers[d.criterion.id] = Automate.YES
+            continue
+        answers[d.criterion.id] = _ask_automate(d.criterion.id)
+    chosen = [d for d in drafts if answers[d.criterion.id] is Automate.YES]
+    left_out = {ac: answer for ac, answer in answers.items() if answer is not Automate.YES}
+    if not chosen:
+        typer.echo("Nothing to draft: no criterion is to be automated now.")
+        return
+
+    text = render_feature(
+        story, chosen, left_out, origin=origin, forced=story.readiness == "not_ready"
+    )
+    check = check_draft(
+        story,
+        text,
+        [d.criterion.id for d in chosen],
+        registry,
+        path=PurePosixPath(scenario_dir.as_posix()) / target.name,
+        base=PurePosixPath(scenario_dir.as_posix()),
+    )
+    if not check.ok:
+        for problem in check.problems:
+            typer.echo(f"  {problem}", err=True)
+        typer.echo("Error: the draft does not pass its own checks; nothing was written.", err=True)
+        raise typer.Exit(EXIT_ERROR)
+
+    # gate 2: only the scenarios that need a person
+    attention = [d for d in chosen if d.todo]
+    if attention:
+        typer.echo("")
+        typer.echo(f"{_plural(len(attention), 'scenario')} with steps to write (TODO):")
+        for d in attention:
+            typer.echo(f"  {d.name}")
+            for step in d.steps:
+                typer.echo(
+                    f"    {'TODO ' if not step.ready else '     '}{step.keyword} {step.text}"
+                )
+
+    previous = target.read_text(encoding="utf-8") if target.is_file() else None
+    if previous == text:
+        typer.echo(f"\n{_display_path(target)} is already this draft; nothing to write.")
+        return
+    if previous is not None:
+        typer.echo(f"\n{_display_path(target)} exists; the draft differs from it:")
+        diff = difflib.unified_diff(
+            previous.splitlines(keepends=True),
+            text.splitlines(keepends=True),
+            fromfile=f"{target.name} (now)",
+            tofile=f"{target.name} (draft)",
+        )
+        typer.echo("".join(diff), nl=False)
+        if not overwrite:
+            typer.echo(
+                "Error: not replaced; edit the file by hand, or replace it with --overwrite "
+                "(its own edits are lost).",
+                err=True,
+            )
+            raise typer.Exit(EXIT_ERROR)
+    if not yes and not typer.confirm(f"\nWrite {_display_path(target)}?", default=True):
+        typer.echo("Nothing written.")
+        return
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    write_text_atomically(target, text)
+    ready = len(chosen) - len(attention)
+    typer.echo(
+        f"Wrote {_display_path(target)}: {_plural(len(chosen), 'scenario')}, {ready} ready, "
+        f"{len(attention)} with steps to write"
+        + (f"; not automated: {', '.join(left_out)}" if left_out else "")
+    )
+    if attention:
+        typer.echo("Next: rewrite the TODO steps with docs/steps.md, then `qa scenario compile`.")
+
+
+def _ask_automate(ac: str) -> Automate:
+    while True:
+        answer = typer.prompt(f"Automate {ac}? y = yes, n = no, l = later", default="y")
+        if (choice := _AUTOMATE_ANSWERS.get(answer.strip().lower()[:1])) is not None:
+            return choice
+        typer.echo("Answer y, n or l.")
+
+
+def _print_story_line(story: Story) -> None:
+    kind = f"{story.type}, " if story.type else ""
+    readiness = _READINESS[story.readiness] if story.readiness else "readiness unknown"
+    typer.echo(f"{story.key}  {story.title}  ({kind}{readiness})")
 
 
 @app.command("test")
@@ -1156,9 +1348,7 @@ def story_show_command(
 
 
 def _print_story(story: Story) -> None:
-    kind = f"{story.type}, " if story.type else ""
-    readiness = _READINESS[story.readiness] if story.readiness else "readiness unknown"
-    typer.echo(f"{story.key}  {story.title}  ({kind}{readiness})")
+    _print_story_line(story)
     if story.url:
         typer.echo(story.url)
     for reason in story.blocking:
