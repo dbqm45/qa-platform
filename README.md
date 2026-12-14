@@ -130,6 +130,15 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
   [`docs/ci.md`](docs/ci.md)) against the Example Shop, also in contract mode.
 - **audit**: `pip-audit` on the exact versions from `uv.lock`.
 
+`.github/workflows/pr-title.yml` checks that a PR title is a Conventional Commit, and
+`.github/workflows/release.yml` releases `main` ([`RELEASING.md`](RELEASING.md)).
+
+### Versions and releases
+
+Every merge to `main` with a `feat`, `fix`, `perf` or breaking change is released as the tag
+`vX.Y.Z` with a GitHub Release and a [`CHANGELOG.md`](CHANGELOG.md) entry; PR titles follow
+Conventional Commits. See [`RELEASING.md`](RELEASING.md).
+
 ## Tests
 
 ```
@@ -159,7 +168,7 @@ Test files are named `test_*.py`, test functions `test_*`.
 | `packages/qa_execution/` | Execution engine and adapters |
 | `packages/qa_reporting/` | Reporting; `design/` is a pinned copy of the suite's look (dbqm45/di-contract `design/`, `tools/design-pin.json`) for `report.html`; never edited here |
 | `contract/` | Pinned copy of the suite contract (dbqm45/di-contract, `tools/contract-pin.json`); never edited here |
-| `tools/` | `sync_contract.py` and `sync_design.py`: `check` / `sync` the contract and design copies |
+| `tools/` | `sync_contract.py` and `sync_design.py`: `check` / `sync` the contract and design copies; `release.py`: versions and releases |
 | `tests/` | Platform tests |
 | `examples/` | Example scenarios and applications |
 

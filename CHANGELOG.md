@@ -1,0 +1,22 @@
+# Changelog
+
+Every release of DI Quality (qa-platform): the tag `vX.Y.Z` and its GitHub Release carry the entry below. From 0.2.0
+on, the Release workflow writes the entries from the Conventional Commits since the previous tag (`RELEASING.md`).
+
+## [0.2.0] - 2026-12-14
+
+The first tagged release: everything built up to now.
+
+### Added
+
+- **cli:** Gherkin scenarios compiled into test specifications and run in a browser (Playwright) or against JSON APIs
+  (HTTPX), in FE, BE and FULL modes, with evidence, an execution log, history in SQLite and an HTML report
+  (`qa init`, `qa project`, `qa scenario validate|compile`, `qa test`, `qa execution list|show|compare`, `qa rerun`)
+- **cli:** contract mode (`--mode contract`, responses checked against OpenAPI), mocked services (`--mock`),
+  protected environments, a host allowlist, unique test data, setup and cleanup requests
+- **ci:** a versioned JSON summary (`qa test --json`, `qa summary`) and the `qa-test` GitHub Action for test projects
+- **cli:** every result sent to pdi (DI Decision) as the suite contract event `tests.completed`
+- **cli:** `qa login`, `qa whoami` and `qa logout` through the suite's identity service; a result names who started it
+  (`started_by`)
+- **report:** `report.html` in the suite's look, still one file with nothing loaded from the network
+- **contract:** the suite contract pinned at 0.38.0

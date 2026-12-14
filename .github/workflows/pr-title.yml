@@ -1,0 +1,29 @@
+name: PR title
+
+# PRs are squash-merged, so the title becomes the commit on main and decides the next version (RELEASING.md).
+# Only the title is checked here, so editing it does not re-run the whole CI.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    if: github.event.action != 'edited' || github.event.changes.title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      # The title goes through an environment variable, never into the script text.
+      - name: Conventional Commits PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: python3 tools/release.py lint "$TITLE"

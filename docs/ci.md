@@ -11,7 +11,7 @@ in the repository of your test project (the one with `qa.yaml`):
 
 ```yaml
 - uses: actions/checkout@v5
-- uses: dbqm45/qa-platform/.github/actions/qa-test@main   # pin a commit SHA or tag
+- uses: dbqm45/qa-platform/.github/actions/qa-test@v0.2.0   # a release tag (RELEASING.md)
   with:
     environment: staging
   env:
@@ -62,7 +62,7 @@ variables from [configuration.md](configuration.md#sending-results-to-pdi) and
 say which change and commit of the application were tested:
 
 ```yaml
-- uses: dbqm45/qa-platform/.github/actions/qa-test@main   # pin a commit SHA or tag
+- uses: dbqm45/qa-platform/.github/actions/qa-test@v0.2.0   # a release tag (RELEASING.md)
   with:
     environment: qa
     # the application's repository and the commit deployed to qa

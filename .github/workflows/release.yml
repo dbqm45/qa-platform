@@ -1,0 +1,134 @@
+name: Release
+
+# Every merge to main that calls for a new version (feat, fix, perf or a breaking change since the last tag vX.Y.Z)
+# ends in a release without a manual step (RELEASING.md). The same flow as the suite's other products:
+#   1. prepare: `python3 tools/release.py prepare --ci` computes the version from Conventional Commits, sets it in
+#      pyproject.toml and uv.lock and adds the CHANGELOG.md entry; the job commits "chore(release): X.Y.Z".
+#      A version without a tag yet (the first 0.2.0, or a merged "chore(release)" PR) is released as is.
+#   2. verify: lint, types and all tests with a real browser on that exact commit.
+#   3. publish: the annotated tag vX.Y.Z on that commit, only if verify passed, and a GitHub Release. Test projects
+#      pin the qa-test action to the tag (docs/ci.md).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      new: ${{ steps.read.outputs.new }}
+      sha: ${{ steps.read.outputs.sha }}
+      skip: ${{ steps.bump.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bump the version from the commits since the last tag
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if ! git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "pyproject.toml has $version without a tag - releasing it as is"
+            exit 0
+          fi
+          python3 tools/release.py prepare --ci
+          [ -z "$(git status --porcelain)" ] && exit 0
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qam "chore(release): $version"
+          # A push with GITHUB_TOKEN starts no new workflow run, so this commit does not release itself again.
+          if ! git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/main"; then
+            echo "::warning::main moved on during the release; the next run on main releases these commits"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - id: read
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          python3 -c 'import re, sys; sys.exit(0 if re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", sys.argv[1]) else 1)' "$version" \
+            || { echo "::error::pyproject.toml version '$version' is not X.Y.Z"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then new=false; else new=true; fi
+          if [ "$new" = true ]; then python3 tools/release.py notes "$version" > /dev/null; fi
+          {
+            echo "version=$version"
+            echo "new=$new"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Install dependencies (uv.lock must match pyproject.toml)
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Format
+        run: uv run ruff format --check .
+      - name: Types
+        run: uv run mypy
+      - name: Install Chromium
+        run: uv run playwright install --with-deps chromium
+      - name: Tests
+        env:
+          QA_TEST_REQUIRE_BROWSER: "1"
+        run: uv run pytest
+      - name: The version the CLI reports
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: test "$(uv run qa --version)" = "qa-platform $VERSION"
+
+  publish:
+    needs: [prepare, verify]
+    if: needs.verify.result == 'success' && (needs.prepare.outputs.new == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - name: Create tag v${{ needs.prepare.outputs.version }}
+        if: needs.prepare.outputs.new == 'true'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "v$VERSION" -m "Release $VERSION" "$SHA"
+          git push origin "refs/tags/v$VERSION"
+      - name: Create GitHub Release v${{ needs.prepare.outputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then echo "Release v$VERSION already exists"; exit 0; fi
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then echo "No tag v$VERSION"; exit 0; fi
+          python3 tools/release.py notes "$VERSION" > notes.md
+          gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file notes.md

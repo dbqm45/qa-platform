@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Browser and API scenarios on staging
-        uses: dbqm45/qa-platform/.github/actions/qa-test@main   # pin a commit SHA or tag
+        uses: dbqm45/qa-platform/.github/actions/qa-test@v0.2.0   # a release tag (RELEASING.md)
         with:
           environment: staging
         env:
@@ -30,7 +30,7 @@ jobs:
           SHOP_API_KEY: ${{ secrets.SHOP_API_KEY }}
 
       - name: API contract, without the application (mocks checked against OpenAPI)
-        uses: dbqm45/qa-platform/.github/actions/qa-test@main
+        uses: dbqm45/qa-platform/.github/actions/qa-test@v0.2.0
         with:
           scenarios: scenarios/api/**/*.feature
           environment: local
