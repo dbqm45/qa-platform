@@ -1,8 +1,8 @@
 # Plan: DI Quality jako aplikacja suity — usługa i strona
 
-Stan: 2026-12-14, szkic do przyjęcia przez właściciela. Rekomendacje Q-1…Q-3 przyjęte tego samego dnia, Q-4…Q-7
-czekają (pkt 10). Repozytoria: dbqm45/qa-platform (polecenie `qa`), nowe dbqm45/di-quality (usługa), dbqm45/di-identity,
-dbqm45/di-deploy, dbqm45/di-contract.
+Stan: 2026-12-14, decyzje Q-1…Q-7 przyjęte przez właściciela tego samego dnia (pkt 10). Repozytoria:
+dbqm45/qa-platform (polecenie `qa`), nowe dbqm45/di-quality (usługa), dbqm45/di-identity, dbqm45/di-deploy,
+dbqm45/di-contract.
 
 ## 1. Problem
 
@@ -161,19 +161,14 @@ po zebraniu danych, DV8), metryki wiarygodności testów (DV8).
 
 ## 10. Decyzje
 
-Przyjęte przez właściciela 2026-12-14:
+Właściciel przyjął wszystkie rekomendacje 2026-12-14. Zmiana którejś z nich to zmiana tego planu w osobnym PR.
 
 | # | Pytanie | Decyzja |
 |---|---|---|
 | Q-1 | Gdzie mieszka usługa? | Nowe repo `dbqm45/di-quality` z `di-service-template` (TypeScript, Fastify, Postgres); qa-platform zostaje poleceniem `qa`. |
 | Q-2 | Jak CI wysyła przebieg? | Token projektu (`dqu_…`), jak tokeny wysyłki w DI Release; OIDC GitHuba później. |
 | Q-3 | Co usługa przechowuje? | `results.json`, `report.html` i JUnit, najwyżej 20 MB na przebieg, 90 dni; dowody później. |
-
-Do decyzji:
-
-| # | Pytanie | Rekomendacja |
-|---|---|---|
-| Q-4 | Widoczność repo `di-quality`. Sesja może utworzyć tylko repo prywatne; qa-platform, pdi i ci_for_sdlc są publiczne. | Utworzyć prywatne z szablonu; właściciel zmienia na publiczne w ustawieniach, jeśli chce jak qa-platform. |
+| Q-4 | Widoczność repo `di-quality` (sesja może utworzyć tylko repo prywatne; qa-platform, pdi i ci_for_sdlc są publiczne) | Prywatne z szablonu; właściciel zmienia na publiczne w ustawieniach, jeśli zechce. |
 | Q-5 | Domena | `QUALITY_DOMAIN`, np. `quality.<domena suity>`, jak `definition.` i `control.`. |
 | Q-6 | Czy `qa test` wysyła do usługi sam, gdy są `QA_QUALITY_URL` i `QA_QUALITY_TOKEN`? | Tak, jak wysyłka do pdi: opt-in zmiennymi, `--no-upload` dla jednego przebiegu; błąd wysyłki to notatka na stderr, nie zmienia kodu wyjścia. |
-| Q-7 | Q4: jak usługa czyta DI Definition? (a) konto usługowe DI Quality z rolą odczytu w DI Definition (zmiana w ci_for_sdlc i di-identity); (b) wspólny `CI_READ_TOKEN` w konfiguracji usługi | (a): bez współdzielonego sekretu, jak DI Definition czyta pdi (`di-decision:decisions-reader`); do decyzji przed Q4, nie blokuje Q1–Q3. |
+| Q-7 | Q4: jak usługa czyta DI Definition? | Konto usługowe DI Quality z rolą odczytu w DI Definition (zmiana w ci_for_sdlc i di-identity), bez współdzielonego `CI_READ_TOKEN`, jak DI Definition czyta pdi (`di-decision:decisions-reader`). |
