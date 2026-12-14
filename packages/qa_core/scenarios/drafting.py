@@ -144,24 +144,39 @@ def render_feature(
         lines.append(f"# Drafted although the story is not ready (--force): {reasons}.")
     texts = {criterion.id: criterion.text for criterion in story.criteria}
     for ac, answer in left_out.items():
-        lines += _comment(
-            f"Not automated ({answer.value}): {ac}: {one_line(texts.get(ac, ''))}", indent=""
-        )
+        lines += left_out_lines(ac, answer, texts.get(ac, ""))
     lines += [f"@{story.key}", f"Feature: {story.key} {one_line(story.title)}"]
 
     for scenario in scenarios:
         lines.append("")
-        lines += _comment(f"{scenario.criterion.id}: {one_line(scenario.criterion.text)}")
-        lines.append(f"  @{story.key}:{scenario.criterion.id} @pos")
-        lines.append(f"  Scenario: {scenario.name}")
-        for step in scenario.steps:
-            if not step.ready:
-                lines.append(f"    {TODO_COMMENT}")
-            lines.append(f"    {step.keyword} {step.text}")
+        lines += scenario_lines(story, scenario)
     return "\n".join(lines) + "\n"
 
 
-def _comment(text: str, indent: str = "  ") -> list[str]:
+def scenario_lines(story: Story, scenario: DraftScenario) -> list[str]:
+    """One drafted scenario: the criterion's comment, its tags, its name and its steps."""
+    lines = criterion_comment(scenario.criterion.id, scenario.criterion.text)
+    lines.append(f"  @{story.key}:{scenario.criterion.id} @pos")
+    lines.append(f"  Scenario: {scenario.name}")
+    for step in scenario.steps:
+        if not step.ready:
+            lines.append(f"    {TODO_COMMENT}")
+        lines.append(f"    {step.keyword} {step.text}")
+    return lines
+
+
+def criterion_comment(ac: str, text: str, indent: str = "  ") -> list[str]:
+    """``# AC-n: <the criterion>`` above a scenario, wrapped; read back by the sync."""
+    return comment_lines(f"{ac}: {one_line(text)}", indent)
+
+
+def left_out_lines(ac: str, answer: Automate, text: str) -> list[str]:
+    """The header's note of a criterion gate 1 left out."""
+    return comment_lines(f"Not automated ({answer.value}): {ac}: {one_line(text)}", indent="")
+
+
+def comment_lines(text: str, indent: str = "  ") -> list[str]:
+    """``text`` as ``# `` comment lines of at most ``COMMENT_WIDTH``, continued with ``#   ``."""
     width = COMMENT_WIDTH - len(indent) - 4
     wrapped = textwrap.wrap(text, width, break_long_words=False, break_on_hyphens=False) or [""]
     return [f"{indent}# {wrapped[0]}", *(f"{indent}#   {line}" for line in wrapped[1:])]
@@ -187,9 +202,11 @@ def check_draft(
     *,
     path: PurePosixPath,
     base: PurePosixPath,
+    exact: bool = True,
 ) -> DraftCheck:
     """Mechanical checks before writing: the file parses and validates, every criterion drafted
-    has exactly one scenario, there are no duplicate names and no tag of another story."""
+    has exactly one scenario (at least one when not ``exact``: a synced file may hold more),
+    there are no duplicate names and no tag of another story."""
     document = ScenarioDocument(
         path=path,
         format=ScenarioFormat.GHERKIN,
@@ -224,6 +241,8 @@ def check_draft(
             elif match.group(2):
                 seen[match.group(2)] = seen.get(match.group(2), 0) + 1
     for ac in drafted:
-        if seen.get(ac, 0) != 1:
+        if exact and seen.get(ac, 0) != 1:
             problems.append(f"{ac} has {seen.get(ac, 0)} scenarios, not one")
+        elif not seen.get(ac):
+            problems.append(f"{ac} has no scenario")
     return DraftCheck(tuple(problems), report)

@@ -108,9 +108,11 @@ pozycji; scenariusz do usunięcia najpierw dostaje tag `@obsolete` i komentarz z
 
 D1 przydaje się od razu, nawet bez reszty: scenariusze pisane ręcznie też zaczną zasilać kartę „AC ↔ tests”.
 
-Stan: D1–D3 zrobione. W D3 bramki czytają odpowiedzi ze standardowego wejścia (testy podają je jak plik), a `--yes`
+Stan: D1–D4 zrobione. W D3 bramki czytają odpowiedzi ze standardowego wejścia (testy podają je jak plik), a `--yes`
 przyjmuje wszystko w skryptach, więc osobny plik `--answers` okazał się zbędny. Opis polecenia: `docs/scenarios.md`,
-„Drafting scenarios from a story”.
+„Drafting scenarios from a story”. W D4 do czterech stanów z pkt 6 doszły dwa: `PRZENUMERUJ` (ta sama treść ma teraz
+inny numer, decyzje porównują treść, nie numer) i `USUŃ` jako drugi krok po `@obsolete`; notatki „Not automated”
+z nagłówka idą za swoimi kryteriami tak samo.
 
 ## 9. Testy
 

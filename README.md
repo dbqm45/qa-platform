@@ -288,7 +288,9 @@ started the run (`started_by`) and DI Quality needs no token; `qa whoami`, `qa l
 `AC-1…AC-n`, as scenario tags name them (`QA_DEFINITION_URL`, `QA_DEFINITION_TOKEN`, or `--file` for a saved
 answer): [`docs/configuration.md`](docs/configuration.md#reading-stories-from-di-definition).
 `uv run qa scenario draft PAY-124` drafts `scenarios/PAY-124.feature` from them, one scenario per criterion,
-without an LLM: sentences that match qa's steps are ready, the rest stay under a `# TODO` until rewritten:
+without an LLM: sentences that match qa's steps are ready, the rest stay under a `# TODO` until rewritten.
+Run again after the story changed, it keeps the file in step: renumbered criteria follow, changed ones are
+marked for review, removed ones are tagged `@obsolete`, new ones are offered:
 [`docs/scenarios.md`](docs/scenarios.md#drafting-scenarios-from-a-story), rules in
 [`docs/test-design.md`](docs/test-design.md).
 
@@ -312,7 +314,7 @@ The full task backlog lives in [`docs/backlog.md`](docs/backlog.md); the MVP
 review (scope, known limitations, next steps) in [`docs/mvp-review.md`](docs/mvp-review.md).
 Scenario drafts from a story's acceptance criteria (`qa scenario draft`) follow
 [`docs/plan-scenario-draft.pl.md`](docs/plan-scenario-draft.pl.md) (in Polish, like the suite's design documents):
-drafts without an LLM are here; keeping a file in step with a changed story (D4) and suggestions from an LLM (D5)
+drafts without an LLM and keeping a file in step with a changed story are here; suggestions from an LLM (D5)
 come next.
 DI Quality as a suite application with its own service and page (results uploaded from CI, reports behind the
 suite's sign-in) is planned in [`docs/plan-quality-service.pl.md`](docs/plan-quality-service.pl.md).

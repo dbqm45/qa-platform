@@ -5,6 +5,7 @@ import os
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import date
 from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Annotated
@@ -19,7 +20,13 @@ from qa_core.config_edit import ConfigEditError, add_environment, add_repository
 from qa_core.files import write_text_atomically
 from qa_core.init import InitError, initialize_project
 from qa_core.scenarios.compilation import source_step_key
-from qa_core.scenarios.drafting import Automate, check_draft, draft_scenario, render_feature
+from qa_core.scenarios.drafting import (
+    Automate,
+    DraftScenario,
+    check_draft,
+    draft_scenario,
+    render_feature,
+)
 from qa_core.scenarios.service import (
     compile_project,
     specifications_dir,
@@ -27,6 +34,8 @@ from qa_core.scenarios.service import (
     write_specifications,
 )
 from qa_core.scenarios.sources import LocalFileSource
+from qa_core.scenarios.syncing import Decision, SyncItem, apply_sync, plan_sync
+from qa_core.steps.registry import StepRegistry
 from qa_core.storage import StorageError
 from qa_execution.builtin import builtin_adapters, builtin_registry
 from qa_execution.definition import (
@@ -459,7 +468,11 @@ def scenario_draft(
     ] = False,
     overwrite: Annotated[
         bool,
-        typer.Option("--overwrite", help="Replace an existing file, after showing the difference."),
+        typer.Option(
+            "--overwrite",
+            help="Draft an existing file again from scratch, after showing the difference (its "
+            "own edits are lost). Without it, an existing file is synchronised with the story.",
+        ),
     ] = False,
     config: ConfigOption = Path(CONFIG_FILENAME),
 ) -> None:
@@ -469,7 +482,13 @@ def scenario_draft(
     (--file). A story that is not ready is refused unless --force. Gate 1 asks,
     per criterion, whether to automate it (yes, no, later); gate 2 shows the
     scenarios with steps outside qa's dictionary, kept under a TODO comment.
-    An existing file is never replaced without --overwrite.
+
+    For an existing file the command synchronises it with the story instead:
+    each scenario tagged @KEY:AC-n is kept, renumbered, marked for review
+    (its criterion changed) or tagged @obsolete (its criterion is gone; the
+    next sync deletes it), and a new criterion goes through gate 1. Each
+    change is asked for; the file's own edits stay. --overwrite drafts it
+    again from scratch.
     """
     try:
         if file is not None:
@@ -512,6 +531,9 @@ def scenario_draft(
         raise typer.Exit(EXIT_ERROR)
 
     registry = builtin_registry()
+    if target.is_file() and not overwrite:
+        _sync_scenarios(story, target, registry, scenario_dir=scenario_dir, yes=yes)
+        return
     drafts = [draft_scenario(story, criterion, registry) for criterion in story.criteria]
 
     # gate 1: what to automate
@@ -595,6 +617,107 @@ def scenario_draft(
         + (f"; not automated: {', '.join(left_out)}" if left_out else "")
     )
     if attention:
+        typer.echo("Next: rewrite the TODO steps with docs/steps.md, then `qa scenario compile`.")
+
+
+_DECISION_LABELS = {
+    Decision.KEEP: "keep",
+    Decision.RENUMBER: "renumber",
+    Decision.REVIEW: "review",
+    Decision.OBSOLETE: "obsolete",
+    Decision.DELETE: "delete",
+    Decision.ADD: "add",
+}
+
+
+def _sync_scenarios(
+    story: Story,
+    target: Path,
+    registry: StepRegistry,
+    *,
+    scenario_dir: Path,
+    yes: bool,
+) -> None:
+    """``qa scenario draft`` for an existing file: the D4 synchronisation."""
+    previous = target.read_text(encoding="utf-8")
+    plan = plan_sync(story, previous, today=date.today().isoformat())
+    changes = plan.changes
+    kept = [item for item in plan.items if not item.changes]
+    to_review = [item for item in kept if "still to review" in item.detail]
+    typer.echo(f"\n{_display_path(target)} exists; synchronising it with {story.key}.")
+    if kept:
+        typer.echo(f"  {_plural(len(kept), 'item')} unchanged")
+    for item in to_review:
+        typer.echo(f"  {item.subject}: still to review")
+    if not changes:
+        typer.echo(f"{_display_path(target)} is in step with {story.key}; nothing to change.")
+        return
+
+    typer.echo("")
+    width = max(len(item.subject) for item in changes)
+    for item in changes:
+        label = _DECISION_LABELS[item.decision]
+        typer.echo(f"  {label:<8}  {item.ac:<6}  {item.subject:<{width}}  {item.detail}")
+
+    accepted: list[SyncItem] = []
+    added: dict[str, tuple[Automate, DraftScenario | None]] = {}
+    for item in changes:
+        if item.decision is Decision.ADD and item.criterion is not None:
+            answer = Automate.YES if yes else _ask_automate(item.ac)
+            draft = draft_scenario(story, item.criterion, registry)
+            added[item.ac] = (answer, draft if answer is Automate.YES else None)
+        elif yes or typer.confirm(
+            f"{_DECISION_LABELS[item.decision].capitalize()} {item.subject} ({item.ac})?",
+            default=True,
+        ):
+            accepted.append(item)
+
+    text = apply_sync(story, plan, accepted, added)
+    if text == previous:
+        typer.echo("Nothing written: no change was accepted.")
+        return
+    must_have = [
+        item.ac
+        for item in accepted
+        if item.decision in (Decision.RENUMBER, Decision.REVIEW) and item.subject != "header note"
+    ] + [ac for ac, (answer, _) in added.items() if answer is Automate.YES]
+    check = check_draft(
+        story,
+        text,
+        must_have,
+        registry,
+        path=PurePosixPath(scenario_dir.as_posix()) / target.name,
+        base=PurePosixPath(scenario_dir.as_posix()),
+        exact=False,
+    )
+    if not check.ok:
+        for problem in check.problems:
+            typer.echo(f"  {problem}", err=True)
+        typer.echo(
+            "Error: the synchronised file does not pass its checks; nothing was written.", err=True
+        )
+        raise typer.Exit(EXIT_ERROR)
+
+    typer.echo("")
+    diff = difflib.unified_diff(
+        previous.splitlines(keepends=True),
+        text.splitlines(keepends=True),
+        fromfile=f"{target.name} (now)",
+        tofile=f"{target.name} (synchronised)",
+    )
+    typer.echo("".join(diff), nl=False)
+    if not yes and not typer.confirm(f"\nWrite {_display_path(target)}?", default=True):
+        typer.echo("Nothing written.")
+        return
+    write_text_atomically(target, text)
+    applied = len(accepted) + len(added)
+    typer.echo(f"Wrote {_display_path(target)}: {_plural(applied, 'change')}")
+    if any(item.decision is Decision.REVIEW for item in accepted):
+        typer.echo(
+            "Next: check the steps of the scenarios marked REVIEW against their criteria, "
+            "then delete the REVIEW comments."
+        )
+    if any(answer is Automate.YES and d is not None and d.todo for answer, d in added.values()):
         typer.echo("Next: rewrite the TODO steps with docs/steps.md, then `qa scenario compile`.")
 
 
