@@ -3,6 +3,12 @@
 Every release of DI Quality (qa-platform): the tag `vX.Y.Z` and its GitHub Release carry the entry below. From 0.2.0
 on, the Release workflow writes the entries from the Conventional Commits since the previous tag (`RELEASING.md`).
 
+## [0.2.1] - 2026-12-14
+
+### Added
+
+- **cli:** write JUnit XML and take items from scenario tags (#10)
+
 ## [0.2.0] - 2026-12-14
 
 The first tagged release: everything built up to now.
