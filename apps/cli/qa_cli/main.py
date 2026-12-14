@@ -3,7 +3,7 @@
 import difflib
 import os
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
 from functools import partial
@@ -19,6 +19,12 @@ from qa_core.config import CONFIG_FILENAME, ConfigError, load_config
 from qa_core.config_edit import ConfigEditError, add_environment, add_repository
 from qa_core.files import write_text_atomically
 from qa_core.init import InitError, initialize_project
+from qa_core.scenarios.assisting import (
+    AssistError,
+    assist_request,
+    check_proposals,
+    parse_proposals,
+)
 from qa_core.scenarios.compilation import source_step_key
 from qa_core.scenarios.drafting import (
     Automate,
@@ -37,6 +43,7 @@ from qa_core.scenarios.sources import LocalFileSource
 from qa_core.scenarios.syncing import Decision, SyncItem, apply_sync, plan_sync
 from qa_core.steps.registry import StepRegistry
 from qa_core.storage import StorageError
+from qa_execution.assist import model_from_env, request_proposals
 from qa_execution.builtin import builtin_adapters, builtin_registry
 from qa_execution.definition import (
     StorySourceError,
@@ -474,6 +481,24 @@ def scenario_draft(
             "own edits are lost). Without it, an existing file is synchronised with the story.",
         ),
     ] = False,
+    assist: Annotated[
+        bool,
+        typer.Option(
+            "--assist",
+            help="Also ask Claude for negative and edge cases (needs qa-platform[assist] and "
+            "Anthropic credentials; the criteria are sent to Anthropic). Every case is checked "
+            "and asked for.",
+        ),
+    ] = False,
+    pages: Annotated[
+        Path | None,
+        typer.Option(
+            "--pages",
+            help="With --assist: a map of the pages (addresses, labels) the cases may use.",
+            exists=True,
+            dir_okay=False,
+        ),
+    ] = None,
     config: ConfigOption = Path(CONFIG_FILENAME),
 ) -> None:
     """Draft scenarios from a story's acceptance criteria: one positive scenario per AC-n.
@@ -489,6 +514,9 @@ def scenario_draft(
     next sync deletes it), and a new criterion goes through gate 1. Each
     change is asked for; the file's own edits stay. --overwrite drafts it
     again from scratch.
+
+    --assist adds negative and edge cases proposed by Claude: each must quote
+    its criterion word for word, and each is asked for before it is drafted.
     """
     try:
         if file is not None:
@@ -530,8 +558,18 @@ def scenario_draft(
         )
         raise typer.Exit(EXIT_ERROR)
 
+    if pages is not None and not assist:
+        typer.echo("Error: --pages goes with --assist.", err=True)
+        raise typer.Exit(EXIT_ERROR)
     registry = builtin_registry()
     if target.is_file() and not overwrite:
+        if assist:
+            typer.echo(
+                f"Error: --assist drafts a new file, and {_display_path(target)} exists; draft "
+                "it again with --overwrite, or add cases to it by hand.",
+                err=True,
+            )
+            raise typer.Exit(EXIT_ERROR)
         _sync_scenarios(story, target, registry, scenario_dir=scenario_dir, yes=yes)
         return
     drafts = [draft_scenario(story, criterion, registry) for criterion in story.criteria]
@@ -555,8 +593,14 @@ def scenario_draft(
         typer.echo("Nothing to draft: no criterion is to be automated now.")
         return
 
+    proposed = _assist_cases(story, chosen, registry, pages=pages, yes=yes) if assist else []
+    scenarios = [
+        scenario
+        for d in chosen
+        for scenario in [d, *(p for p in proposed if p.criterion.id == d.criterion.id)]
+    ]
     text = render_feature(
-        story, chosen, left_out, origin=origin, forced=story.readiness == "not_ready"
+        story, scenarios, left_out, origin=origin, forced=story.readiness == "not_ready"
     )
     check = check_draft(
         story,
@@ -565,6 +609,7 @@ def scenario_draft(
         registry,
         path=PurePosixPath(scenario_dir.as_posix()) / target.name,
         base=PurePosixPath(scenario_dir.as_posix()),
+        exact=not proposed,
     )
     if not check.ok:
         for problem in check.problems:
@@ -573,7 +618,7 @@ def scenario_draft(
         raise typer.Exit(EXIT_ERROR)
 
     # gate 2: only the scenarios that need a person
-    attention = [d for d in chosen if d.todo]
+    attention = [d for d in scenarios if d.todo]
     if attention:
         typer.echo("")
         typer.echo(f"{_plural(len(attention), 'scenario')} with steps to write (TODO):")
@@ -610,14 +655,58 @@ def scenario_draft(
 
     target.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomically(target, text)
-    ready = len(chosen) - len(attention)
+    ready = len(scenarios) - len(attention)
     typer.echo(
-        f"Wrote {_display_path(target)}: {_plural(len(chosen), 'scenario')}, {ready} ready, "
+        f"Wrote {_display_path(target)}: {_plural(len(scenarios), 'scenario')}, {ready} ready, "
         f"{len(attention)} with steps to write"
         + (f"; not automated: {', '.join(left_out)}" if left_out else "")
     )
     if attention:
         typer.echo("Next: rewrite the TODO steps with docs/steps.md, then `qa scenario compile`.")
+
+
+def _assist_cases(
+    story: Story,
+    chosen: Sequence[DraftScenario],
+    registry: StepRegistry,
+    *,
+    pages: Path | None,
+    yes: bool,
+) -> list[DraftScenario]:
+    """``--assist``: Claude's negative and edge cases that pass the checks and are kept."""
+    criteria = [d.criterion for d in chosen]
+    model = model_from_env(os.environ)
+    typer.echo(
+        f"\nAsking {model} for negative and edge cases of "
+        f"{', '.join(c.id for c in criteria)} (the criteria are sent to Anthropic)..."
+    )
+    try:
+        pages_text = pages.read_text(encoding="utf-8") if pages is not None else None
+        request = assist_request(story, criteria, registry, pages_text)
+        answer = request_proposals(request, model=model)
+        checked = check_proposals(
+            story, criteria, parse_proposals(answer), registry, taken=[d.name for d in chosen]
+        )
+    except (AssistError, OSError, UnicodeDecodeError) as error:
+        typer.echo(f"Error: --assist: {error}; nothing was written.", err=True)
+        raise typer.Exit(EXIT_ERROR) from None
+
+    for rejected in checked.rejected:
+        typer.echo(f"  rejected  {rejected.name}: {rejected.reason}")
+    if not checked.accepted:
+        typer.echo("No proposed case holds; drafting the positive scenarios only.")
+        return []
+    typer.echo(f"{_plural(len(checked.accepted), 'case')} proposed:")
+    kept: list[DraftScenario] = []
+    for case in checked.accepted:
+        steps = f"{len(case.steps) - case.todo} ready" + (
+            f", {case.todo} TODO" if case.todo else ""
+        )
+        typer.echo(f"  {case.kind:<4}  {case.name}  ({steps})")
+        typer.echo(f'        from: "{case.quote}"')
+        if yes or typer.confirm(f"Keep {case.name}?", default=True):
+            kept.append(case)
+    return kept
 
 
 _DECISION_LABELS = {

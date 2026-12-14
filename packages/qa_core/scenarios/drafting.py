@@ -61,6 +61,10 @@ class DraftScenario:
     name: str
     """``KEY/AC-n <what it checks>``: the name DI Definition reads."""
     steps: tuple[DraftStep, ...]
+    kind: str = "pos"
+    """Its tag: ``pos``, or ``neg``/``edge`` for a case proposed with ``--assist``."""
+    quote: str | None = None
+    """``--assist`` only: the words of the criterion the case comes from."""
 
     @property
     def todo(self) -> int:
@@ -107,6 +111,11 @@ def _sentence(text: str) -> str:
     return sentence[:-1].rstrip() if sentence.endswith(".") else sentence
 
 
+def match_step(keyword: str, kind: StepKind, sentence: str, registry: StepRegistry) -> DraftStep:
+    """A step: ready when the sentence (or a variant of its case or quotes) is a qa step."""
+    return _step(keyword, kind, _sentence(sentence), registry)
+
+
 def _step(keyword: str, kind: StepKind, sentence: str, registry: StepRegistry) -> DraftStep:
     lowered = sentence[:1].lower() + sentence[1:]
     for candidate in dict.fromkeys(
@@ -115,6 +124,11 @@ def _step(keyword: str, kind: StepKind, sentence: str, registry: StepRegistry) -
         if resolve_step(registry, candidate, kind).definition is not None:
             return DraftStep(keyword, candidate, ready=True)
     return DraftStep(keyword, sentence, ready=False)
+
+
+def scenario_name(text: str) -> str:
+    """A scenario's name: one line of at most ``NAME_LENGTH`` characters."""
+    return _name(text)
 
 
 def _name(text: str) -> str:
@@ -156,7 +170,9 @@ def render_feature(
 def scenario_lines(story: Story, scenario: DraftScenario) -> list[str]:
     """One drafted scenario: the criterion's comment, its tags, its name and its steps."""
     lines = criterion_comment(scenario.criterion.id, scenario.criterion.text)
-    lines.append(f"  @{story.key}:{scenario.criterion.id} @pos")
+    if scenario.quote is not None:
+        lines += comment_lines(f'Proposed by --assist from: "{one_line(scenario.quote)}"')
+    lines.append(f"  @{story.key}:{scenario.criterion.id} @{scenario.kind}")
     lines.append(f"  Scenario: {scenario.name}")
     for step in scenario.steps:
         if not step.ready:

@@ -380,6 +380,13 @@ without `AC-n` ids (an older DI Definition numbered only the criteria of
 Jira stories it read itself) are listed on stderr as a warning: no scenario
 can name them.
 
+`qa scenario draft KEY --assist` also asks Claude for negative and edge cases
+([scenarios.md](scenarios.md#negative-and-edge-cases-with---assist)). It needs
+the `assist` extra (`uv tool install 'qa-platform[assist]'`) and Anthropic
+credentials: `ant auth login`, or `ANTHROPIC_API_KEY`. `QA_ASSIST_MODEL` names
+another model than `claude-opus-5-5`. The criteria are sent to Anthropic only
+with `--assist`.
+
 ## Inspecting the configuration
 
 `qa project show [-c PATH]` prints the project, its repositories,

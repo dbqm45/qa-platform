@@ -14,7 +14,9 @@ The plan behind it, in Polish: [plan-scenario-draft.pl.md](plan-scenario-draft.p
   scenario that checks several criteria tags each of them, but prefer one each.
 - **Every criterion has at least one positive scenario** (`@pos`). Negative
   (`@neg`) and edge (`@edge`) scenarios only where the criterion's text gives a
-  reason for them, a few per criterion at most.
+  reason for them, a few per criterion at most. `qa scenario draft --assist`
+  asks Claude for them under the same rule: each case quotes its criterion
+  word for word, or it is rejected.
 - **Exact words.** Labels, button names and messages come from the story or the
   project's design, as the user sees them; addresses and HTTP codes from the
   API contract. qa's locators are exact (`role:button=Save`, `label:Email`), so

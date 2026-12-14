@@ -16,6 +16,10 @@ dependencies = [
     "typer>=0.15",
 ]
 
+[project.optional-dependencies]
+# `qa scenario draft --assist` (step D5): the official Anthropic SDK, only where it is asked for.
+assist = ["anthropic>=2.21"]
+
 [project.scripts]
 qa = "qa_cli.main:app"
 
@@ -28,6 +32,7 @@ dev = [
     "pytest-cov>=6",
     "types-jsonschema>=4.26.0.20261006",
     "axe-playwright-python>=0.1.10", # axe-core for the report's browser check (TASK-059)
+    "anthropic>=2.21", # the assist extra, so --assist is type-checked and tested (step D5)
 ]
 
 [build-system]

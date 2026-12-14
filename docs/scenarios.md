@@ -216,6 +216,50 @@ the `# REVIEW` lines; until then the sync lists the scenario as *still to
 review*. A scenario goes in two runs: tagged `@obsolete` first, so the change
 is seen in a pull request, and deleted by the next sync.
 
+### Negative and edge cases with `--assist`
+
+`--assist` also asks Claude, through the Anthropic API, for negative and edge
+cases of the criteria chosen at gate 1. It is off unless asked for: without
+it nothing leaves the machine but the request to DI Definition.
+
+```bash
+uv tool install 'qa-platform[assist]'   # the Anthropic SDK, only for --assist
+ant auth login                          # or set ANTHROPIC_API_KEY
+qa scenario draft PAY-125 --assist [--pages pages.yaml]
+```
+
+- The model is sent only the chosen criteria (id and text), the story's key
+  and title, qa's step dictionary and, with `--pages FILE`, a map of the pages
+  (addresses, labels; at most 64 KB) so steps can use exact words. Nothing
+  else from the project.
+- Its answer must be JSON in a fixed shape (criterion, `neg` or `edge`, name,
+  quote, steps). Anything else stops the command with an error, and nothing
+  is written.
+- Each case is checked before you see it, and rejected (with the reason
+  printed) when its quote is not word for word in its criterion, its criterion
+  was not asked about, it has no `Then` step, it starts with `And`, its name
+  is taken, or its criterion already has three cases.
+- Steps go through the dictionary like a draft's: those that match are ready,
+  the rest stay under a `# TODO` comment.
+- Each case that holds is shown with its quote and asked for (`--yes` keeps
+  them all). Kept cases follow their criterion's positive scenario, tagged
+  `@KEY:AC-n @neg` or `@edge`, with the criterion's comment and the quote:
+
+```gherkin
+  # AC-2: While retrying, the Retry button is disabled
+  # Proposed by --assist from: "the Retry button is disabled"
+  @PAY-125:AC-2 @neg
+  Scenario: PAY-125/AC-2 Retry is disabled while a retry runs
+```
+
+The model is Claude Opus 5.5 (`claude-opus-5-5`, high effort); set
+`QA_ASSIST_MODEL` for another. A request it declines is retried on the API's
+default fallback model in the same call. If it is declined again, or the API
+fails, the command stops and writes nothing. `--assist` drafts a new file;
+for an existing one, use `--overwrite`. A synchronisation keeps the kept
+cases like any other scenario of their criterion. Check a case like a draft:
+the requirement, not the model, is the oracle.
+
 ## Compiling
 
 ```bash
