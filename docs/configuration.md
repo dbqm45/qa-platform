@@ -344,6 +344,8 @@ title, DI Definition's readiness (with the reasons it is not ready) and its
 acceptance criteria numbered `AC-1…AC-n`, split into Given / When / Then where
 the criterion is written that way. These ids are the ones scenario tags use
 (`@PAY-124:AC-2`, [scenarios.md](scenarios.md#stories-and-acceptance-criteria)).
+`qa scenario draft KEY` reads the story the same way, with the same variables, and drafts a scenario per
+criterion ([scenarios.md](scenarios.md#drafting-scenarios-from-a-story)).
 
 ```bash
 QA_DEFINITION_URL=https://definition.example.com qa story show PAY-125
