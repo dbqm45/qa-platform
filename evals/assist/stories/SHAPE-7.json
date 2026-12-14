@@ -1,0 +1,12 @@
+{
+  "key": "SHAPE-7",
+  "title": "Session timeout",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "ears",
+      "text": "While the customer is logged in, when the session expires, the system shall show the login screen."
+    }
+  ]
+}

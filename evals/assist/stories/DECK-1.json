@@ -1,0 +1,45 @@
+{
+  "key": "DECK-1",
+  "title": "Creating a room",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a person on the start page\nWhen they create a room with a room title, their name and a deck\nThen the room opens\nAnd they see \"Save your host link\"",
+      "given": [
+        "a person on the start page"
+      ],
+      "when": "they create a room with a room title, their name and a deck",
+      "then": [
+        "the room opens",
+        "they see \"Save your host link\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a person on the start page\nWhen the room title or their name is empty\nThen \"Create room\" cannot be clicked",
+      "given": [
+        "a person on the start page"
+      ],
+      "when": "the room title or their name is empty",
+      "then": [
+        "\"Create room\" cannot be clicked"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "format": "gwt",
+      "text": "Given a host who sees \"Save your host link\"\nWhen they click \"I've saved it\"\nThen the notice closes\nAnd it is not shown again in this room",
+      "given": [
+        "a host who sees \"Save your host link\""
+      ],
+      "when": "they click \"I've saved it\"",
+      "then": [
+        "the notice closes",
+        "it is not shown again in this room"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "key": "SHAPE-8",
+  "title": "Customer reorders a past order",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given the customer has a delivered order\nAnd all its items are in stock\nWhen they reorder it\nThen the cart contains the same items\nAnd the quantities match the past order\nBut the old discount is not applied",
+      "given": [
+        "the customer has a delivered order",
+        "all its items are in stock"
+      ],
+      "when": "they reorder it",
+      "then": [
+        "the cart contains the same items",
+        "the quantities match the past order",
+        "the old discount is not applied"
+      ]
+    }
+  ]
+}

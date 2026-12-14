@@ -116,9 +116,18 @@ z nagłówka idą za swoimi kryteriami tak samo. D5 jest za opcją `--assist` (d
 SDK Anthropic, model `claude-opus-5-5` z wysokim wysiłkiem, `QA_ASSIST_MODEL` na inny, odmowa ponawiana na domyślnym
 modelu zapasowym API). Do modelu idą tylko wybrane w bramce 1 kryteria, słownik kroków i mapa stron (`--pages`);
 odpowiedź to JSON o stałym kształcie. Przypadek bez dosłownego cytatu z kryterium, bez kroku `Then`, z nieznanym
-kryterium lub ponad limit 3 na AC jest odrzucany z powodem, a każdy zostały człowiek zatwierdza osobno. Zestaw
-wzorcowy 20–30 historyjek jeszcze nie powstał, więc `--assist` działa tylko na żądanie i nie jest włączane
-domyślnie.
+kryterium lub ponad limit 3 na AC jest odrzucany z powodem, a każdy zostały człowiek zatwierdza osobno.
+
+Zestaw wzorcowy jest w `evals/assist/` (opis: jego `README.md`): 24 historyjki (po 8 z przykładowego sklepu,
+Sprintdecka i zestawu `story-shape` kontraktu suity, po polsku i angielsku, w GWT, EARS i wolnej formie), w tym 6
+kontrolnych bez powodu do przypadku negatywnego, oraz 45 oczekiwanych przypadków spisanych ręcznie z samych kryteriów
+(`gold.json`, do czytania `gold.md`). `tools/assist_eval.py` puszcza je tak jak `--assist --yes` i ocenia bez sędziego
+LLM: propozycja trafia, gdy ma kryterium i rodzaj oczekiwanego przypadku, a ich cytaty się pokrywają; reszta czeka na
+ocenę człowieka (`reviewed`: trafna albo zmyślona). Progi włączenia domyślnie: co najmniej 70% oczekiwanych
+znalezionych, co najwyżej 10% zmyślonych, 5 z 6 kontrolnych czystych, co najwyżej 20% odrzuconych, żadnej odmowy.
+Wyrocznia (`--fake gold`) przechodzi, pusta odpowiedź (`--fake empty`) nie; obie są w testach. Płatny przebieg
+(`--paid`, szacunkowo 2–8 USD za 24 × 2 na `claude-opus-5-5`) jeszcze się nie odbył, więc `--assist` działa tylko na
+żądanie i nie jest włączane domyślnie.
 
 ## 9. Testy
 
@@ -128,8 +137,8 @@ domyślnie.
 - D3: AC w GWT, EARS i wolnej formie (próbki z zestawu `story-shape` kontraktu suity), kroki ze słownika i spoza
   niego, bramki jako wejście z pliku odpowiedzi (`--answers`), żeby dało się je testować bez terminala.
 - D4: każda z czterech decyzji, w tym przenumerowane kryteria.
-- D5: odrzucenie propozycji bez cytatu, zły JSON, limit na AC; zestaw wzorcowy 20–30 historyjek przed domyślnym
-  włączeniem.
+- D5: odrzucenie propozycji bez cytatu, zły JSON, limit na AC; zestaw wzorcowy 24 historyjek (`evals/assist/`)
+  przed domyślnym włączeniem, w testach z wyrocznią i pustą odpowiedzią.
 
 ## 10. Poza zakresem
 

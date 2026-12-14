@@ -1,0 +1,45 @@
+{
+  "key": "SHOP-3",
+  "title": "The contact form checks required fields",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a customer on the contact page\nWhen they send the form with name, email, topic and message filled in and \"I agree to be contacted\" ticked\nThen they see \"Thank you, <name>!\"",
+      "given": [
+        "a customer on the contact page"
+      ],
+      "when": "they send the form with name, email, topic and message filled in and \"I agree to be contacted\" ticked",
+      "then": [
+        "they see \"Thank you, <name>!\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a customer on the contact page\nWhen they send the form with the name, the email or the message empty\nThen they see \"<Field> is required\" for each empty field\nAnd what they typed stays in the form",
+      "given": [
+        "a customer on the contact page"
+      ],
+      "when": "they send the form with the name, the email or the message empty",
+      "then": [
+        "they see \"<Field> is required\" for each empty field",
+        "what they typed stays in the form"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "format": "gwt",
+      "text": "Given a customer on the contact page\nWhen they send the form without ticking \"I agree to be contacted\"\nThen they see \"Consent is required\"\nAnd the message is not sent",
+      "given": [
+        "a customer on the contact page"
+      ],
+      "when": "they send the form without ticking \"I agree to be contacted\"",
+      "then": [
+        "they see \"Consent is required\"",
+        "the message is not sent"
+      ]
+    }
+  ]
+}

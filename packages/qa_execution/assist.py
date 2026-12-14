@@ -10,6 +10,7 @@ draft with a message that never carries a credential.
 """
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from qa_core.scenarios.assisting import RESPONSE_SCHEMA, AssistError, AssistRequest
@@ -27,6 +28,24 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 INSTALL_HINT = "install it with the assist extra: uv tool install 'qa-platform[assist]'"
 
 
+class Declined(AssistError):
+    """The model declined the request (``stop_reason: refusal``)."""
+
+
+class CutOff(AssistError):
+    """The answer reached ``MAX_TOKENS`` (``stop_reason: max_tokens``)."""
+
+
+@dataclass(frozen=True)
+class AssistAnswer:
+    text: str
+    """JSON text in ``RESPONSE_SCHEMA``'s shape, not yet checked."""
+    model: str
+    """The model that answered, as the API names it."""
+    input_tokens: int
+    output_tokens: int
+
+
 def model_from_env(env: Mapping[str, str]) -> str:
     return env.get(MODEL_VARIABLE, "").strip() or DEFAULT_MODEL
 
@@ -35,6 +54,13 @@ def request_proposals(
     request: AssistRequest, *, model: str, client: "anthropic.Anthropic | None" = None
 ) -> str:
     """The model's answer: JSON text in ``RESPONSE_SCHEMA``'s shape, not yet checked."""
+    return request_answer(request, model=model, client=client).text
+
+
+def request_answer(
+    request: AssistRequest, *, model: str, client: "anthropic.Anthropic | None" = None
+) -> AssistAnswer:
+    """The model's answer with the model that gave it and the tokens it took (evals/assist)."""
     try:
         import anthropic
     except ImportError:
@@ -78,13 +104,14 @@ def request_proposals(
     if response.stop_reason == "refusal":
         details = response.stop_details
         category = f" ({details.category})" if details is not None and details.category else ""
-        raise AssistError(f"the model declined to propose cases{category}")
+        raise Declined(f"the model declined to propose cases{category}")
     if response.stop_reason == "max_tokens":
-        raise AssistError("the answer was cut off at its length limit")
+        raise CutOff("the answer was cut off at its length limit")
     text = "".join(block.text for block in response.content if block.type == "text")
     if not text.strip():
         raise AssistError("the answer has no text")
-    return text
+    usage = response.usage
+    return AssistAnswer(text, response.model, usage.input_tokens, usage.output_tokens)
 
 
 def _detail(error: Any) -> str:

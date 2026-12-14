@@ -1,0 +1,19 @@
+{
+  "key": "SHAPE-6",
+  "title": "Klient stosuje kod rabatowy",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Zakładając, że kod RABAT10 jest aktywny\nGdy klient doda produkt do koszyka\nOraz gdy zastosuje kod RABAT10\nWtedy widzi cenę obniżoną o 10%",
+      "given": [
+        "kod RABAT10 jest aktywny"
+      ],
+      "when": "klient doda produkt do koszyka; gdy zastosuje kod RABAT10",
+      "then": [
+        "widzi cenę obniżoną o 10%"
+      ]
+    }
+  ]
+}

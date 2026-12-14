@@ -1,0 +1,17 @@
+{
+  "key": "DECK-7",
+  "title": "Session progress",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "ears",
+      "text": "The session card shall show \"<estimated> of <total> estimated\", followed by \"· <skipped> skipped\" when items were skipped."
+    },
+    {
+      "id": "AC-2",
+      "format": "ears",
+      "text": "When every item is estimated or skipped, the room shall show \"Every item is estimated or skipped.\" and \"End session\"."
+    }
+  ]
+}

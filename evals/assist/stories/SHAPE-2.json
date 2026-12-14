@@ -1,0 +1,79 @@
+{
+  "key": "SHAPE-2",
+  "title": "Customer searches products",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given the catalogue contains a red shoe\nWhen the customer searches products for \"red shoe\"\nThen they see the red shoe first",
+      "given": [
+        "the catalogue contains a red shoe"
+      ],
+      "when": "the customer searches products for \"red shoe\"",
+      "then": [
+        "they see the red shoe first"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given the catalogue contains no matching product\nWhen the customer searches products for \"zzz\"\nThen they see the message \"No results\"",
+      "given": [
+        "the catalogue contains no matching product"
+      ],
+      "when": "the customer searches products for \"zzz\"",
+      "then": [
+        "they see the message \"No results\""
+      ]
+    },
+    {
+      "id": "AC-3",
+      "format": "gwt",
+      "text": "Given the catalogue contains 50 shoes\nWhen the customer searches products for \"shoe\"\nThen they see the first 20 results and a link to the next page",
+      "given": [
+        "the catalogue contains 50 shoes"
+      ],
+      "when": "the customer searches products for \"shoe\"",
+      "then": [
+        "they see the first 20 results and a link to the next page"
+      ]
+    },
+    {
+      "id": "AC-4",
+      "format": "gwt",
+      "text": "Given the catalogue contains a product named Café\nWhen the customer searches products for \"cafe\"\nThen they see the product Café",
+      "given": [
+        "the catalogue contains a product named Café"
+      ],
+      "when": "the customer searches products for \"cafe\"",
+      "then": [
+        "they see the product Café"
+      ]
+    },
+    {
+      "id": "AC-5",
+      "format": "gwt",
+      "text": "Given the catalogue contains a discontinued product\nWhen the customer searches products for \"old lamp\"\nThen they see the product marked as unavailable",
+      "given": [
+        "the catalogue contains a discontinued product"
+      ],
+      "when": "the customer searches products for \"old lamp\"",
+      "then": [
+        "they see the product marked as unavailable"
+      ]
+    },
+    {
+      "id": "AC-6",
+      "format": "gwt",
+      "text": "Given the catalogue contains a product with a typo in the query\nWhen the customer searches products for \"shoee\"\nThen they see a suggestion \"Did you mean shoe?\"",
+      "given": [
+        "the catalogue contains a product with a typo in the query"
+      ],
+      "when": "the customer searches products for \"shoee\"",
+      "then": [
+        "they see a suggestion \"Did you mean shoe?\""
+      ]
+    }
+  ]
+}

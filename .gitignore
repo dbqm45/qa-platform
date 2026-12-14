@@ -58,3 +58,6 @@ Thumbs.db
 
 # --- Screenshots of report.html from the browser test (QA_REPORT_SCREENSHOTS) ---
 report-screenshots/
+
+# --- Runs of the --assist reference set (tools/assist_eval.py run) ---
+evals/assist/runs/

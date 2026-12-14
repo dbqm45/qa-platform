@@ -1,0 +1,44 @@
+{
+  "key": "DECK-2",
+  "title": "Joining a room",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a link to a room\nWhen a person opens it, enters their name and joins as \"Voter\"\nThen they are in the team list",
+      "given": [
+        "a link to a room"
+      ],
+      "when": "a person opens it, enters their name and joins as \"Voter\"",
+      "then": [
+        "they are in the team list"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a person joining a room\nWhen they join as \"Observer\"\nThen they see \"You're observing — you don't vote.\"\nAnd they have no cards to vote with",
+      "given": [
+        "a person joining a room"
+      ],
+      "when": "they join as \"Observer\"",
+      "then": [
+        "they see \"You're observing — you don't vote.\"",
+        "they have no cards to vote with"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "format": "gwt",
+      "text": "Given a person joining a room\nWhen their name is empty\nThen \"Join room\" cannot be clicked",
+      "given": [
+        "a person joining a room"
+      ],
+      "when": "their name is empty",
+      "then": [
+        "\"Join room\" cannot be clicked"
+      ]
+    }
+  ]
+}

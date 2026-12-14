@@ -1,0 +1,31 @@
+{
+  "key": "DECK-8",
+  "title": "The start page",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a visitor\nWhen they open the start page\nThen they see \"Start a room\" and \"Create room\"",
+      "given": [
+        "a visitor"
+      ],
+      "when": "they open the start page",
+      "then": [
+        "they see \"Start a room\" and \"Create room\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a visitor on the start page\nWhen they click \"Simulator\"\nThen the simulator opens",
+      "given": [
+        "a visitor on the start page"
+      ],
+      "when": "they click \"Simulator\"",
+      "then": [
+        "the simulator opens"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "key": "SHOP-7",
+  "title": "The shop is reachable",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "When a client sends GET \"/api/health\"\nThen the answer is 200 with the status \"ok\"",
+      "given": [],
+      "when": "a client sends GET \"/api/health\"",
+      "then": [
+        "the answer is 200 with the status \"ok\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given the sign-in page\nWhen the user clicks \"Contact\" in the menu\nThen the \"Contact us\" page opens",
+      "given": [
+        "the sign-in page"
+      ],
+      "when": "the user clicks \"Contact\" in the menu",
+      "then": [
+        "the \"Contact us\" page opens"
+      ]
+    }
+  ]
+}

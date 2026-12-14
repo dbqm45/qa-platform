@@ -1,0 +1,32 @@
+{
+  "key": "DECK-3",
+  "title": "Voting in secret",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a round in which voting has started\nWhen a voter picks a card\nThen the others see that they voted\nBut nobody sees the value until the host reveals the cards",
+      "given": [
+        "a round in which voting has started"
+      ],
+      "when": "a voter picks a card",
+      "then": [
+        "the others see that they voted",
+        "nobody sees the value until the host reveals the cards"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a round with voters and observers\nWhen every voter has voted\nThen the host sees \"Everyone has voted\" and \"Reveal cards\"",
+      "given": [
+        "a round with voters and observers"
+      ],
+      "when": "every voter has voted",
+      "then": [
+        "the host sees \"Everyone has voted\" and \"Reveal cards\""
+      ]
+    }
+  ]
+}

@@ -1,0 +1,467 @@
+{
+  "thresholds": {
+    "recall_min": 0.7,
+    "invented_max": 0.1,
+    "controls_clean_min": 0.83,
+    "rejected_max": 0.2,
+    "declined_max": 0
+  },
+  "stories": [
+    {
+      "key": "SHOP-1",
+      "source": "example-shop",
+      "pages": "pages/example-shop.md",
+      "cases": [
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "a wrong username",
+          "checks": "An unknown username with any password gives \"Invalid username or password\"."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "a wrong password",
+          "checks": "A known username with a wrong password gives \"Invalid username or password\"."
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "neg",
+          "quote": "the username or the password left empty",
+          "checks": "An empty username gives \"Username and password are required\"."
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "neg",
+          "quote": "the username or the password left empty",
+          "checks": "An empty password gives \"Username and password are required\"."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHOP-2",
+      "source": "example-shop",
+      "pages": "pages/example-shop.md",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "failed to sign in twice in a row",
+          "checks": "Two failures do not lock the account: the correct password still opens the dashboard."
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "in a row",
+          "checks": "A successful sign-in between failures starts the count again, so the next failure does not lock."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHOP-3",
+      "source": "example-shop",
+      "pages": "pages/example-shop.md",
+      "cases": [
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "the name, the email or the message empty",
+          "checks": "An empty name gives \"Name is required\" and keeps the other fields."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "the name, the email or the message empty",
+          "checks": "An empty message gives \"Message is required\" and keeps the other fields."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "for each empty field",
+          "checks": "Several empty fields give one \"... is required\" message each."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHOP-4",
+      "source": "example-shop",
+      "pages": "pages/example-shop.md",
+      "cases": [
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "longer than 200 characters",
+          "checks": "A message of exactly 200 characters is sent without the error."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "either",
+          "quote": "longer than 200 characters",
+          "checks": "A message of 201 characters gives \"Message must be at most 200 characters\"."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHOP-5",
+      "source": "example-shop",
+      "pages": "pages/example-shop.md",
+      "cases": [
+        {
+          "criterion": "AC-2",
+          "kind": "either",
+          "quote": "below 1",
+          "checks": "Quantity 0 gives 422 with \"quantity must be an integer from 1 to 10\"."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "either",
+          "quote": "above 10",
+          "checks": "Quantity 11 gives 422 with \"quantity must be an integer from 1 to 10\"."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "from 1 to 10",
+          "checks": "Quantities 1 and 10 are accepted (201)."
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "neg",
+          "quote": "without a token",
+          "checks": "No Authorization header gives 401 \"Missing or invalid token\"."
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "neg",
+          "quote": "with an invalid token",
+          "checks": "A bearer token that is not one gives 401 \"Missing or invalid token\"."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHOP-6",
+      "source": "example-shop",
+      "pages": "pages/example-shop.md",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "rounded to 2 decimal places",
+          "checks": "A total whose exact product has more decimals (e.g. 3 apples, 3 × 1.20) comes back rounded to 2 decimal places."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHOP-7",
+      "source": "example-shop",
+      "pages": "pages/example-shop.md",
+      "cases": [],
+      "reviewed": []
+    },
+    {
+      "key": "SHOP-8",
+      "source": "example-shop",
+      "pages": "pages/example-shop.md",
+      "cases": [],
+      "reviewed": []
+    },
+    {
+      "key": "DECK-1",
+      "source": "sprintdeck",
+      "pages": "pages/sprintdeck.md",
+      "cases": [
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "the room title or their name is empty",
+          "checks": "With the name filled in and the room title empty, \"Create room\" cannot be clicked."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "the room title or their name is empty",
+          "checks": "With the room title filled in and the name empty, \"Create room\" cannot be clicked."
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "edge",
+          "quote": "it is not shown again in this room",
+          "checks": "After \"I've saved it\", opening the room again does not show \"Save your host link\"."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "DECK-2",
+      "source": "sprintdeck",
+      "pages": "pages/sprintdeck.md",
+      "cases": [
+        {
+          "criterion": "AC-3",
+          "kind": "edge",
+          "quote": "their name is empty",
+          "checks": "A name of spaces only counts as empty: \"Join room\" cannot be clicked."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "DECK-3",
+      "source": "sprintdeck",
+      "pages": "pages/sprintdeck.md",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "until the host reveals the cards",
+          "checks": "After \"Reveal cards\", everyone sees each voter's value."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "every voter has voted",
+          "checks": "With one voter still to vote, the host does not see \"Everyone has voted\"."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "every voter",
+          "checks": "Observers are not waited for: when all voters have voted, \"Everyone has voted\" shows although observers did not vote."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "DECK-4",
+      "source": "sprintdeck",
+      "pages": "pages/sprintdeck.md",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "fewer than 3 voters",
+          "checks": "A revealed round with 2 votes shows \"Insufficient data\"."
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "fewer than 3 voters",
+          "checks": "A revealed round with exactly 3 votes shows a consensus state, not \"Insufficient data\"."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "DECK-5",
+      "source": "sprintdeck",
+      "pages": "pages/sprintdeck.md",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "the round number goes up by one",
+          "checks": "A second \"Re-vote\" on the same item goes from Round 2 to Round 3."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "with or without a decision note",
+          "checks": "Confirming with the decision note left empty still shows \"Estimated: <card>\"."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "DECK-6",
+      "source": "sprintdeck",
+      "pages": "pages/sprintdeck.md",
+      "cases": [
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "after 90 days without activity",
+          "checks": "A room with its last activity 89 days ago still opens."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "without activity",
+          "checks": "Activity in a room starts its 90 days again: a room used 30 days ago after 80 quiet days is kept."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "DECK-7",
+      "source": "sprintdeck",
+      "pages": "pages/sprintdeck.md",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "when items were skipped",
+          "checks": "With no item skipped, the card shows only \"<estimated> of <total> estimated\"."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "every item is estimated or skipped",
+          "checks": "With one item still open, \"Every item is estimated or skipped.\" is not shown."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "estimated or skipped",
+          "checks": "When every item is skipped and none estimated, \"Every item is estimated or skipped.\" shows."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "DECK-8",
+      "source": "sprintdeck",
+      "pages": "pages/sprintdeck.md",
+      "cases": [],
+      "reviewed": []
+    },
+    {
+      "key": "SHAPE-1",
+      "source": "story-shape",
+      "origin": "SS-06",
+      "cases": [
+        {
+          "criterion": "AC-3",
+          "kind": "edge",
+          "quote": "w cenie do 200 zł",
+          "checks": "Produkt za dokładnie 200 zł jest na liście."
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "either",
+          "quote": "w cenie do 200 zł",
+          "checks": "Produktu droższego niż 200 zł (np. 200,01 zł) nie ma na liście."
+        },
+        {
+          "criterion": "AC-6",
+          "kind": "edge",
+          "quote": "z oceną co najmniej 4",
+          "checks": "Produkt z oceną dokładnie 4 jest na liście."
+        },
+        {
+          "criterion": "AC-6",
+          "kind": "either",
+          "quote": "z oceną co najmniej 4",
+          "checks": "Produktu z oceną poniżej 4 (np. 3,9) nie ma na liście."
+        },
+        {
+          "criterion": "AC-7",
+          "kind": "neg",
+          "quote": "spełniające oba warunki",
+          "checks": "Produktu w rozmiarze 42, ale nie czarnego (albo czarnego w innym rozmiarze), nie ma na liście."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHAPE-2",
+      "source": "story-shape",
+      "origin": "SS-41",
+      "cases": [
+        {
+          "criterion": "AC-3",
+          "kind": "edge",
+          "quote": "the first 20 results",
+          "checks": "With 21 matching shoes, the first 20 show with a link to the next page."
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "edge",
+          "quote": "a link to the next page",
+          "checks": "With exactly 20 matching shoes, all 20 show and there is no next page."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHAPE-3",
+      "source": "story-shape",
+      "origin": "SS-03",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "neg",
+          "quote": "po potwierdzeniu karta znika z listy",
+          "checks": "Bez potwierdzenia (anulowanie prośby) karta zostaje na liście."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHAPE-4",
+      "source": "story-shape",
+      "origin": "SS-37",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "returns 20 items by default",
+          "checks": "With more than 20 orders (e.g. 21), the answer has 20 items."
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "returns 20 items by default",
+          "checks": "With fewer than 20 orders (e.g. 3), the answer has all of them."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHAPE-5",
+      "source": "story-shape",
+      "origin": "SS-39",
+      "cases": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "when 2 minutes of the session remain",
+          "checks": "With more than 2 minutes left (e.g. 2:01), no warning shows."
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "when 2 minutes of the session remain",
+          "checks": "At exactly 2 minutes left, the warning with a countdown shows."
+        }
+      ],
+      "reviewed": []
+    },
+    {
+      "key": "SHAPE-6",
+      "source": "story-shape",
+      "origin": "SS-11",
+      "cases": [],
+      "reviewed": []
+    },
+    {
+      "key": "SHAPE-7",
+      "source": "story-shape",
+      "origin": "SS-38",
+      "cases": [],
+      "reviewed": []
+    },
+    {
+      "key": "SHAPE-8",
+      "source": "story-shape",
+      "origin": "SS-33",
+      "cases": [],
+      "reviewed": []
+    }
+  ]
+}
