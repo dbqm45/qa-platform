@@ -93,6 +93,35 @@ the later ones get `-2`, `-3`, …; a name without usable characters becomes
 Known limitation: tags on an `Examples` section are not carried into the
 specification.
 
+## Stories and acceptance criteria
+
+Tags say which story and which of its acceptance criteria a scenario covers
+(a tag cannot hold `/`):
+
+```gherkin
+@PAY-124
+Feature: PAY-124 Retry payment
+
+  # AC-2: Given a failed card payment, when the user taps Retry, then the payment is sent again
+  @PAY-124:AC-2
+  Scenario: PAY-124/AC-2 Retry sends the payment again
+    Given the user opens "/checkout/failed"
+    When the user clicks "role:button=Retry"
+    Then the page shows "Payment sent"
+```
+
+- `@KEY` (`[A-Z][A-Z0-9]+-n`) names a story or task; `@KEY:AC-n` one of its
+  acceptance criteria. Any other tag is left alone. Feature and Rule tags apply
+  to every scenario under them.
+- The story keys become the `items` of the result sent to pdi when `--item` is
+  not given ([configuration.md](configuration.md#sending-results-to-pdi)).
+- In the [JUnit XML](execution.md#junit-xml) report each test case names its
+  criteria as `KEY/AC-n`, which is how DI Definition links a test to a
+  criterion; writing `KEY/AC-n` in the scenario's name as well keeps the link
+  readable in any tool.
+- The execution keeps the tags in `results.json`, so `qa rerun` and
+  `qa execution publish` use them too.
+
 ## Compiling
 
 ```bash

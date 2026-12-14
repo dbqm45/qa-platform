@@ -388,3 +388,49 @@ def test_repo_option_with_the_only_repository_uses_its_commit() -> None:
         _with_revisions(api=SHA), project, Path("."), PublishOptions(repo="acme/api")
     )
     assert subject.commit == SHA
+
+
+# --- Items -------------------------------------------------------------------------
+
+
+def test_items_from_the_scenario_tags() -> None:
+    report = _report(tags=("smoke", "PAY-124", "PAY-124:AC-2", "PAY-125:AC-1", "CHG-12"))
+
+    items, note = pdi.event_items(report, PublishOptions(change="CHG-12"))
+
+    assert items == ("PAY-124", "PAY-125")  # the change's own key is not an item
+    assert note == "items from the scenario's tags: PAY-124, PAY-125"
+
+
+def test_item_option_wins_over_tags() -> None:
+    report = _report(tags=("PAY-124:AC-2",))
+    assert pdi.event_items(report, PublishOptions(items=("TSK-57",))) == (("TSK-57",), None)
+    assert pdi.event_items(_report(), PublishOptions()) == ((), None)
+
+
+def test_at_most_the_contract_limit_of_items_from_tags() -> None:
+    report = _report(tags=tuple(f"PAY-{n}" for n in range(1, 106)))
+
+    items, note = pdi.event_items(report, PublishOptions())
+
+    assert len(items) == 100 and items[-1] == "PAY-100"
+    assert note is not None and note.startswith(
+        "items from the scenario's tags (the first 100 of 105)"
+    )
+
+
+def test_publish_report_sends_items_from_tags() -> None:
+    receiver = Receiver(202)
+    report = _report(tags=("PAY-124:AC-2",))
+
+    publication = publish_report(
+        report,
+        project=Project(id="shop", name="Shop"),
+        root=Path("."),
+        settings=SETTINGS,
+        options=PublishOptions(repo="acme/shop", commit=SHA),
+        transport=receiver.transport,
+    )
+
+    assert publication.event["payload"]["items"] == ["PAY-124"]
+    assert publication.notes == ("items from the scenario's tags: PAY-124",)

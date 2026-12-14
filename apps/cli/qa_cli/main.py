@@ -45,6 +45,7 @@ from qa_execution.rerun import NothingToRerunError, rerun_execution
 from qa_execution.service import TestRun, TestRunError, run_scenario
 from qa_execution.suite_login import current_actor
 from qa_execution.summary import summarize
+from qa_reporting.junit import SuiteInput, render_junit
 from qa_reporting.summary import all_ok, render_markdown, render_text
 from qa_schemas.compilation import CompiledSpecification
 from qa_schemas.enums import (
@@ -122,6 +123,15 @@ AppVersionOption = Annotated[
     str | None,
     typer.Option(
         "--app-version", help="Version of the application under test.", rich_help_panel=_PDI
+    ),
+]
+JunitOption = Annotated[
+    Path | None,
+    typer.Option(
+        "--junit",
+        help="Also write a JUnit XML report of the run (for CI and DI Definition) to this file.",
+        dir_okay=False,
+        metavar="FILE",
     ),
 ]
 ChangeOption = Annotated[
@@ -424,6 +434,7 @@ def test_command(
             dir_okay=False,
         ),
     ] = None,
+    junit_path: JunitOption = None,
     publish: PublishOption = None,
     repo: RepoOption = None,
     commit: CommitOption = None,
@@ -454,6 +465,8 @@ def test_command(
     _print_test_run(run)
     if json_path is not None:
         _write_summary(run, config, json_path)
+    if junit_path is not None:
+        _write_junit(run, junit_path)
     _publish_run(run, config, publish, options)
     if not run.ok:
         raise typer.Exit(EXIT_ERROR)
@@ -510,6 +523,7 @@ def rerun_command(
             "--json", help="Also write a JSON summary of the run (for CI).", dir_okay=False
         ),
     ] = None,
+    junit_path: JunitOption = None,
     publish: PublishOption = None,
     repo: RepoOption = None,
     commit: CommitOption = None,
@@ -544,6 +558,8 @@ def rerun_command(
     _print_test_run(run)
     if json_path is not None:
         _write_summary(run, config, json_path)
+    if junit_path is not None:
+        _write_junit(run, junit_path)
     _publish_run(run, config, publish, options)
     if not run.ok:
         raise typer.Exit(EXIT_ERROR)
@@ -661,6 +677,21 @@ def _write_summary(run: TestRun, config: Path, path: Path) -> None:
         typer.echo(f"Error: cannot write {path}: {error.strerror or error}", err=True)
         raise typer.Exit(EXIT_ERROR) from None
     typer.echo(f"summary: {_display_path(path.resolve())}")
+
+
+def _write_junit(run: TestRun, path: Path) -> None:
+    problems = [f"{issue.location()}: {issue.message}" for issue in run.errors]
+    suites = [
+        SuiteInput(r.compiled.specification, report=r.report, problem=r.problem) for r in run.runs
+    ]
+    xml = render_junit(suites, name=str(run.scenario), problems=problems)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_text_atomically(path, xml)
+    except OSError as error:
+        typer.echo(f"Error: cannot write {path}: {error.strerror or error}", err=True)
+        raise typer.Exit(EXIT_ERROR) from None
+    typer.echo(f"junit: {_display_path(path.resolve())}")
 
 
 def _print_unresolved(compiled: CompiledSpecification, indent: str) -> None:

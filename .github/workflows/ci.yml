@@ -60,10 +60,18 @@ jobs:
           python3 examples/app/shop_app.py --port 8000 &
           for _ in $(seq 50); do curl -sf http://localhost:8000/api/health && break; sleep 0.2; done
       - name: All example scenarios (browser and API)
+        id: examples
         uses: ./.github/actions/qa-test
         with:
           project: examples
           artifact-name: example-results
+      - name: The action left one JUnit XML report per scenario file
+        env:
+          JUNIT: ${{ steps.examples.outputs.junit }}
+        run: |
+          reports=("$JUNIT"/*.xml)
+          test "${#reports[@]}" -eq "$(ls examples/scenarios/*.feature | wc -l)"
+          python3 -c 'import sys, xml.etree.ElementTree as ET; [ET.parse(f) for f in sys.argv[1:]]' "${reports[@]}"
       - name: API contract of the Example Shop
         uses: ./.github/actions/qa-test
         with:
