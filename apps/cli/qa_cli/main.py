@@ -26,6 +26,13 @@ from qa_core.scenarios.service import (
 from qa_core.scenarios.sources import LocalFileSource
 from qa_core.storage import StorageError
 from qa_execution.builtin import builtin_adapters, builtin_registry
+from qa_execution.definition import (
+    StorySourceError,
+    check_key,
+    fetch_story,
+    read_story_file,
+)
+from qa_execution.definition import settings_from_env as definition_settings
 from qa_execution.fingerprint import differences as fingerprint_differences
 from qa_execution.history import ExecutionNotFoundError, list_executions, show_execution
 from qa_execution.pdi import (
@@ -56,6 +63,7 @@ from qa_schemas.enums import (
     TestCategory,
 )
 from qa_schemas.results import ExecutionReport, TestResult
+from qa_schemas.story import Story
 from qa_schemas.summary import RunSummary
 
 app = typer.Typer(
@@ -78,6 +86,10 @@ execution_app = typer.Typer(
     help="Inspect past executions and send their results to pdi.", no_args_is_help=True
 )
 app.add_typer(execution_app, name="execution")
+story_app = typer.Typer(
+    help="Read stories and their acceptance criteria from DI Definition.", no_args_is_help=True
+)
+app.add_typer(story_app, name="story")
 app.command("login")(login_command)
 app.command("whoami")(whoami_command)
 app.command("logout")(logout_command)
@@ -921,6 +933,69 @@ def _display_path(path: Path) -> str:
 
 def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
+
+
+_READINESS = {"ready": "ready", "not_ready": "not ready", "needs_attention": "needs attention"}
+
+
+@story_app.command("show")
+def story_show_command(
+    key: Annotated[str, typer.Argument(help="The story's key, e.g. PAY-124.", metavar="KEY")],
+    file: Annotated[
+        Path | None,
+        typer.Option(
+            "--file",
+            help="Read the story from DI Definition's answer saved to this file, not the server.",
+            dir_okay=False,
+        ),
+    ] = None,
+) -> None:
+    """Show a story with its acceptance criteria (AC-n), as scenarios are designed from it.
+
+    From DI Definition at QA_DEFINITION_URL (QA_DEFINITION_TOKEN when it asks for
+    one, QA_DEFINITION_WORKSPACE for a workspace other than the default), or from
+    a saved answer with --file.
+    """
+    try:
+        if file is not None:
+            story = read_story_file(file, key)
+        else:
+            story = fetch_story(check_key(key), definition_settings(os.environ))
+    except StorySourceError as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(EXIT_ERROR) from None
+    _print_story(story)
+
+
+def _print_story(story: Story) -> None:
+    kind = f"{story.type}, " if story.type else ""
+    readiness = _READINESS[story.readiness] if story.readiness else "readiness unknown"
+    typer.echo(f"{story.key}  {story.title}  ({kind}{readiness})")
+    if story.url:
+        typer.echo(story.url)
+    for reason in story.blocking:
+        typer.echo(f"  blocking: {reason}")
+    for criterion in story.criteria:
+        typer.echo(f"\n{criterion.id}  {criterion.format}")
+        if criterion.format == "gwt" and criterion.when:
+            for given in criterion.given:
+                typer.echo(f"  Given {given}")
+            typer.echo(f"  When {criterion.when}")
+            for then in criterion.then:
+                typer.echo(f"  Then {then}")
+        else:
+            for line in criterion.text.splitlines():
+                typer.echo(f"  {line}")
+    if story.unnumbered:
+        typer.echo(
+            f"\nWarning: {len(story.unnumbered)} acceptance criteria came without AC-n ids; "
+            "scenarios cannot name them:",
+            err=True,
+        )
+        for text in story.unnumbered:
+            typer.echo(f"  - {' '.join(text.split())}", err=True)
+    elif not story.criteria:
+        typer.echo("\nNo acceptance criteria.")
 
 
 @contextmanager
