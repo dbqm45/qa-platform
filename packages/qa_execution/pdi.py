@@ -385,6 +385,32 @@ def _detail(response: httpx.Response, secret: str) -> str:
     return f" ({text})" if text else ""
 
 
+REPORT_URL_LIMIT = 2000
+"""The contract's ``tests_completed.report_url`` maxLength."""
+
+
+def event_report_url(
+    report: ExecutionReport, settings: PdiSettings, run_url: str | None
+) -> tuple[str | None, str | None]:
+    """The event's ``report_url`` and a note when DI Quality's address could not be used.
+
+    The run's page in DI Quality comes first. ``QA_REPORT_BASE_URL`` is the fallback for a run that
+    was not uploaded (or whose address cannot go in the event): the contract takes only https.
+    """
+    note = None
+    if run_url is not None:
+        if run_url.startswith("https://") and len(run_url) <= REPORT_URL_LIMIT:
+            return run_url, None
+        note = (
+            f"report_url: DI Quality's address {run_url[:200]} is not sent "
+            "(the event takes only an https address of at most 2000 characters)"
+        )
+    if settings.report_base_url:
+        base = f"{settings.report_base_url.rstrip('/')}/{report.execution.id}/report.html"
+        return base, note
+    return None, note
+
+
 # --- Use cases --------------------------------------------------------------
 
 
@@ -396,22 +422,22 @@ def publish_report(
     settings: PdiSettings,
     options: PublishOptions,
     started_by: Mapping[str, str] | None = None,
+    run_url: str | None = None,
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] | None = None,
 ) -> Publication:
     """Build, check and send the event of one finished execution.
 
     ``started_by`` is the signed-in person (``qa_execution.suite_login.current_actor``), if any.
+    ``run_url`` is the run's page in DI Quality, as its upload answered; see ``event_report_url``.
     """
     subject, notes = resolve_subject(report, project, root, options)
     items, item_note = event_items(report, options)
     if item_note is not None:
         notes = (*notes, item_note)
-    report_url = (
-        f"{settings.report_base_url.rstrip('/')}/{report.execution.id}/report.html"
-        if settings.report_base_url
-        else None
-    )
+    report_url, url_note = event_report_url(report, settings, run_url)
+    if url_note is not None:
+        notes = (*notes, url_note)
     try:
         context = EventContext(
             subject=subject,

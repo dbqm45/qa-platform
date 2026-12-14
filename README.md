@@ -276,7 +276,8 @@ contract event `tests.completed` (`--change CHG-n`, `--item KEY` or the scenario
 stored one. What is sent and how: [`docs/configuration.md`](docs/configuration.md#sending-results-to-pdi).
 With `QA_QUALITY_URL` and `QA_QUALITY_TOKEN` (an upload token from the project's page in DI Quality)
 set, `qa test` and `qa rerun` also upload each execution with its report and JUnit XML to DI Quality
-(`--no-upload` to skip); `uv run qa execution upload <id>` uploads a stored one again:
+(`--no-upload` to skip), and the pdi event then links the run's page there as its `report_url`;
+`uv run qa execution upload <id>` uploads a stored one again:
 [`docs/configuration.md`](docs/configuration.md#uploading-runs-to-di-quality).
 On your own computer `uv run qa login --issuer <suite issuer>` signs you in to the
 suite (a code confirmed in the browser, no password), so the result also says who

@@ -122,7 +122,7 @@ variables only, never in `qa.yaml`:
 |----------|---------|
 | `QA_PDI_EVENTS_URL` | Base address of the pdi receiver, e.g. `https://pdi.example.com`. `https://` only; `http://` is accepted for `localhost`, `127.0.0.1` and `::1` (a receiver on this machine). No credentials, query or fragment. |
 | `QA_PDI_SIGNING_SECRET` | The secret pdi shares with DI Quality. A secret: never printed, logged or stored. |
-| `QA_REPORT_BASE_URL` | Optional, `https://`: where `.qa/executions` is published; the event then links `<base>/<execution id>/report.html`. |
+| `QA_REPORT_BASE_URL` | Optional, `https://`, for projects without DI Quality: where `.qa/executions` is published; the event then links `<base>/<execution id>/report.html`. When the run was uploaded to [DI Quality](#uploading-runs-to-di-quality), the event links the run's page there instead, and this address is only the fallback for a run that was not uploaded. |
 
 With both of the first two set, `qa test` and `qa rerun` send one event per
 executed specification; with neither, nothing is sent and nothing is printed;
@@ -166,7 +166,7 @@ What the event carries, from the execution:
 | `fingerprint` | the execution's fingerprint (`sha256:…`) |
 | `failures` | up to 20 test cases that did not pass (and the execution's own failure, if no test case shows it): test case id, classification, message cut to 500 characters |
 | `mocked` | services answered from mock files |
-| `report_url` | only with `QA_REPORT_BASE_URL` |
+| `report_url` | the run's page in DI Quality, when `qa test` / `qa rerun` uploaded it in the same run (the upload goes first); else `<QA_REPORT_BASE_URL>/<execution id>/report.html`; else left out. The contract takes only `https://` (at most 2000 characters): a DI Quality on `http://localhost` is not linked, and a `pdi: note: report_url: …` line says so. `qa execution publish` uploads nothing, so it uses `QA_REPORT_BASE_URL` only. |
 | `started_by` | only after [`qa login`](#signing-in-to-the-suite): the signed-in person's name and suite id (`kind: human`), contract 0.35.0 |
 
 Failure messages are the application's text: they are already masked like the
@@ -251,6 +251,14 @@ retried twice (after 1 and 2 seconds); a `429` is retried after its
 `Retry-After` when that is 10 seconds or less, and otherwise reported with the
 wait; any other answer (`401` token, `413` too large, `422` refused run) stops
 at once and is reported with DI Quality's reason. Redirects are not followed.
+
+**With pdi too.** When both are configured, each execution is uploaded first
+and then sent to pdi, and the event's `report_url` is the run's page from the
+upload's answer, so the result at the change's gate opens it in DI Quality
+(the report itself is one click further, behind the suite's sign-in). A run
+that was not uploaded falls back to `QA_REPORT_BASE_URL`, if set; a page on
+`http://` (DI Quality on this machine) is never put in the event, which takes
+only `https://`.
 
 ## Signing in to the suite
 
