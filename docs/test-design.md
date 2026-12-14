@@ -42,5 +42,6 @@ left out in the file's header, so they are not forgotten.
    [steps.md](steps.md), and remove the comment.
 2. Add what the criterion implies but does not say: opening the page, signing
    in, the data the scenario needs (`${UNIQUE}` keeps it apart from other runs).
-3. Keep the tags, the name's `KEY/AC-n` and the criterion's comment.
+3. Keep the tags, the name's `KEY/AC-n` and the criterion's comment: the sync
+   (`qa scenario draft KEY` again) reads them to tell what changed in the story.
 4. `qa scenario compile` shows every scenario as ready; then `qa test`.

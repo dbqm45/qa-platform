@@ -1,4 +1,4 @@
-"""`qa scenario draft`: scenario drafts from a story's acceptance criteria (D3)."""
+"""`qa scenario draft`: scenario drafts from a story's acceptance criteria (D3, D4)."""
 
 import functools
 import json
@@ -137,25 +137,96 @@ def test_nothing_to_automate(project: Path, server: Server) -> None:
     assert not (project / "scenarios" / "PAY-125.feature").exists()
 
 
-def test_an_existing_file_is_never_replaced_silently(project: Path, server: Server) -> None:
+def test_an_existing_file_is_synchronised_not_replaced(project: Path, server: Server) -> None:
     assert draft(project, "--yes").exit_code == 0
     again = draft(project, "--yes")
     assert again.exit_code == 0
-    assert "is already this draft" in again.stdout
+    assert "is in step with PAY-125; nothing to change" in again.stdout
 
     path = project / "scenarios" / "PAY-125.feature"
-    path.write_text(feature(project).replace("Given a failed payment", 'Given the user opens "/"'))
+    path.write_text(
+        feature(project).replace("    Given a failed payment\n", '    Given the user opens "/"\n')
+    )
     edited = path.read_text()
 
-    refused = draft(project, "--yes")
-    assert refused.exit_code == 1
-    assert '-    Given the user opens "/"\n+    Given a failed payment\n' in refused.stdout
-    assert "not replaced" in refused.stderr
-    assert path.read_text() == edited
+    synced = draft(project, "--yes")
+    assert synced.exit_code == 0, synced.output
+    assert "is in step with PAY-125" in synced.stdout
+    assert path.read_text() == edited  # a step written by hand stays
 
     replaced = draft(project, "--yes", "--overwrite")
     assert replaced.exit_code == 0, replaced.output
+    assert '-    Given the user opens "/"\n+    Given a failed payment\n' in replaced.stdout
     assert "Given a failed payment" in path.read_text()
+
+
+def changed_story(server: Server, *criteria: dict[str, Any]) -> None:
+    server.body = json.dumps(
+        {**READY, "source": {**SOURCE, "acScenarios": list(criteria)}}
+    ).encode()
+
+
+def test_sync_reviews_a_changed_criterion_and_obsoletes_a_removed_one(
+    project: Path, server: Server
+) -> None:
+    assert draft(project, "--yes").exit_code == 0
+    first = SOURCE["acScenarios"][0]
+    changed_story(
+        server,
+        {
+            **first,
+            "text": "Given a failed payment, when the user taps Retry once, "
+            "then the payment is sent again.",
+        },
+    )
+
+    result = draft(project, input="y\ny\ny\n")
+
+    assert result.exit_code == 0, result.output
+    assert "review    AC-1" in result.stdout
+    assert "obsolete  AC-2" in result.stdout
+    assert "Wrote " in result.stdout and "2 changes" in result.stdout
+    assert "Next: check the steps of the scenarios marked REVIEW" in result.stdout
+    text = feature(project)
+    assert "  # REVIEW (" in text
+    assert "it said: Given a failed payment," in text
+    assert "@PAY-125:AC-2 @pos @obsolete" in text
+
+    deleted = draft(project, "--yes")
+    assert deleted.exit_code == 0, deleted.output
+    assert "delete    AC-2" in deleted.stdout
+    assert "@PAY-125:AC-2" not in feature(project)
+    assert "# REVIEW (" in feature(project)  # only a person deletes it
+
+
+def test_sync_asks_gate_one_for_a_new_criterion(project: Path, server: Server) -> None:
+    assert draft(project, "--yes").exit_code == 0
+    changed_story(server, *SOURCE["acScenarios"], DICTIONARY_AC)
+
+    result = draft(project, input="y\ny\n")
+
+    assert result.exit_code == 0, result.output
+    assert "add       AC-3" in result.stdout
+    assert "Automate AC-3?" in result.stdout
+    text = feature(project)
+    assert "  @PAY-125:AC-3 @pos\n" in text
+    assert '    Then the page shows "Payment sent"\n' in text
+
+
+def test_sync_changes_only_what_is_accepted(project: Path, server: Server) -> None:
+    assert draft(project, "--yes").exit_code == 0
+    before = feature(project)
+    changed_story(server, SOURCE["acScenarios"][0])
+
+    declined = draft(project, input="n\n")
+    assert declined.exit_code == 0, declined.output
+    assert "Nothing written: no change was accepted." in declined.stdout
+    assert feature(project) == before
+
+    stopped = draft(project, input="y\nn\n")
+    assert stopped.exit_code == 0, stopped.output
+    assert stopped.stdout.endswith("Nothing written.\n")
+    assert feature(project) == before
 
 
 def test_output_and_a_saved_answer(project: Path, tmp_path: Path) -> None:

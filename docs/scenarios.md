@@ -157,9 +157,9 @@ QA_DEFINITION_URL=https://definition.example.com qa scenario draft PAY-125
    no tag names another story.
 6. **Gate 2** shows only the scenarios with steps to write, then asks before
    writing.
-7. An existing file is never replaced silently: an identical draft writes
-   nothing; a different one shows the difference and is refused unless
-   `--overwrite`.
+7. An existing file is not drafted again but kept in step with the story
+   (below); `--overwrite` drafts it again from scratch, after showing the
+   difference, and its own edits are lost.
 
 `--yes` answers both gates with yes (scripts, CI); `--output FILE` writes
 elsewhere; `--config` names the project's `qa.yaml`. Every value from the story
@@ -185,8 +185,36 @@ Feature: PAY-125 Retry payment
 
 Rewrite the TODO steps with the dictionary (`Given the user opens "/checkout/failed"`,
 `When the user clicks "role:button=Retry"`, `Then the page shows "Payment sent"`),
-remove their comments and run `qa scenario compile`. Keeping a drafted file in
-step with a story that changed is the next step of the plan (D4).
+remove their comments and run `qa scenario compile`.
+
+### Keeping a file in step with the story
+
+Run `qa scenario draft KEY` again after the story changed in DI Definition. For
+an existing file it compares each scenario tagged `@KEY:AC-n` with the story
+by the criterion's text in the `# AC-n: …` comment above it (never by its
+steps), and proposes one change per line of a table:
+
+| Change | When | What happens to the file |
+|--------|------|--------------------------|
+| keep | the criterion still says what the comment says | nothing (not listed) |
+| renumber | the same text has another id now | tag, the name's `KEY/AC-n` and the comment follow it |
+| review | the criterion with that id says something else | the comment gets the new text and a `# REVIEW (date)` line with the old one; steps stay |
+| obsolete | the criterion is gone | tag `@obsolete` and a dated `# OBSOLETE` comment; the scenario still runs |
+| delete | a scenario tagged `@obsolete` by an earlier sync | the scenario is deleted |
+| add | a criterion without a scenario | gate 1: a drafted scenario at the end, or a `# Not automated` note |
+
+Each change is asked for (`--yes` accepts them all); then the file is checked
+as a draft is, the difference is shown and the file is written after one more
+question. Anything else in the file stays as it is: steps rewritten by hand,
+scenarios without an `@KEY:AC-n` tag, other tags and comments. A scenario
+tagged with a criterion but without its `# AC-n:` comment is marked for review
+once, and gets the comment. The header's `# Not automated` notes follow their
+criteria the same way: renumbered, updated, or removed with them.
+
+After a review, check the scenario's steps against the new criterion and delete
+the `# REVIEW` lines; until then the sync lists the scenario as *still to
+review*. A scenario goes in two runs: tagged `@obsolete` first, so the change
+is seen in a pull request, and deleted by the next sync.
 
 ## Compiling
 
