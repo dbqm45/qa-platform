@@ -84,6 +84,28 @@ separate step, run `qa execution publish <id>` (exit code `1` if it was not
 sent). Keep the secret in GitHub secrets; it is never printed. CI does not
 sign in (`qa login` is for people): its events carry no `started_by`.
 
+### Uploading runs to DI Quality
+
+To keep the runs and their reports in DI Quality, create an upload token on the
+project's page there and give the action its two inputs:
+
+```yaml
+- uses: dbqm45/qa-platform/.github/actions/qa-test@v0.3.0
+  with:
+    environment: qa
+    args: --repo acme/shop --commit ${{ env.APP_SHA }} --change CHG-12
+    quality-url: ${{ vars.QA_QUALITY_URL }}
+    quality-token: ${{ secrets.QA_QUALITY_TOKEN }}
+```
+
+The inputs set `QA_QUALITY_URL` and `QA_QUALITY_TOKEN` for the run
+([configuration.md](configuration.md#uploading-runs-to-di-quality)); left
+empty, the job's own environment is used. Each `qa test` uploads one run per
+executed specification with its report and JUnit XML, and prints the run's
+page. Uploading never fails the job; look for `quality: ... not uploaded` in the
+log and upload again with `qa execution upload <id>`. Keep the token in GitHub
+secrets; it is never printed.
+
 ## Other CI systems
 
 The same steps with the CLI, here for any shell-based pipeline:
@@ -102,7 +124,9 @@ exit $status
 
 With `QA_PDI_EVENTS_URL` and `QA_PDI_SIGNING_SECRET` in the pipeline's
 environment, the same `qa test` calls also send each result to pdi
-([configuration.md](configuration.md#sending-results-to-pdi)).
+([configuration.md](configuration.md#sending-results-to-pdi)), and with
+`QA_QUALITY_URL` and `QA_QUALITY_TOKEN` they upload each run to DI Quality
+([configuration.md](configuration.md#uploading-runs-to-di-quality)).
 
 Keep `.qa/executions/` as the pipeline's artifacts.
 

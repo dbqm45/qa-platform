@@ -21,6 +21,16 @@ inputs:
   browser:
     description: Install Chromium for browser steps ("true" or "false").
     default: "true"
+  quality-url:
+    description: >
+      DI Quality's address (QA_QUALITY_URL). With quality-token, each run is
+      uploaded to DI Quality with its report. Empty: the job's environment decides.
+    default: ""
+  quality-token:
+    description: >
+      An upload token of the project in DI Quality (QA_QUALITY_TOKEN), from a
+      secret. Never printed.
+    default: ""
   artifact-name:
     description: Name of the uploaded artifact with reports, evidence and summaries.
     default: qa-results
@@ -59,8 +69,17 @@ runs:
         QA_SCENARIOS: ${{ inputs.scenarios }}
         QA_ENVIRONMENT: ${{ inputs.environment }}
         QA_ARGS: ${{ inputs.args }}
+        QA_INPUT_QUALITY_URL: ${{ inputs.quality-url }}
+        QA_INPUT_QUALITY_TOKEN: ${{ inputs.quality-token }}
       run: |
         shopt -s globstar nullglob
+        # the inputs win over the job's environment only when given
+        if [ -n "$QA_INPUT_QUALITY_TOKEN" ]; then
+          echo "::add-mask::$QA_INPUT_QUALITY_TOKEN"
+          export QA_QUALITY_TOKEN="$QA_INPUT_QUALITY_TOKEN"
+        fi
+        if [ -n "$QA_INPUT_QUALITY_URL" ]; then export QA_QUALITY_URL="$QA_INPUT_QUALITY_URL"; fi
+        unset QA_INPUT_QUALITY_TOKEN QA_INPUT_QUALITY_URL
         # a fresh checkout has no .qa/ (it is not committed); init only adds what is missing
         qa init . > /dev/null
         out="build/qa-summaries"
