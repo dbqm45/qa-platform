@@ -3,6 +3,12 @@
 Every release of DI Quality (qa-platform): the tag `vX.Y.Z` and its GitHub Release carry the entry below. From 0.2.0
 on, the Release workflow writes the entries from the Conventional Commits since the previous tag (`RELEASING.md`).
 
+## [0.2.8] - 2026-12-14
+
+### Added
+
+- **cli:** keep a drafted scenario file in step with its story (#18)
+
 ## [0.2.7] - 2026-12-14
 
 ### Fixed
