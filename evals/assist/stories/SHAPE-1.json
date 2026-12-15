@@ -1,0 +1,91 @@
+{
+  "key": "SHAPE-1",
+  "title": "Klient filtruje wyniki wyszukiwania",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Zakładając, że ustawiono filtr rozmiaru 42\nGdy klient wyszuka produkty\nWtedy widzi tylko produkty w rozmiarze 42",
+      "given": [
+        "ustawiono filtr rozmiaru 42"
+      ],
+      "when": "klient wyszuka produkty",
+      "then": [
+        "widzi tylko produkty w rozmiarze 42"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Zakładając, że ustawiono filtr koloru czarnego\nGdy klient wyszuka produkty\nWtedy widzi tylko produkty w kolorze czarnym",
+      "given": [
+        "ustawiono filtr koloru czarnego"
+      ],
+      "when": "klient wyszuka produkty",
+      "then": [
+        "widzi tylko produkty w kolorze czarnym"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "format": "gwt",
+      "text": "Zakładając, że ustawiono filtr ceny do 200 zł\nGdy klient wyszuka produkty\nWtedy widzi tylko produkty w cenie do 200 zł",
+      "given": [
+        "ustawiono filtr ceny do 200 zł"
+      ],
+      "when": "klient wyszuka produkty",
+      "then": [
+        "widzi tylko produkty w cenie do 200 zł"
+      ]
+    },
+    {
+      "id": "AC-4",
+      "format": "gwt",
+      "text": "Zakładając, że ustawiono filtr marki Alfa\nGdy klient wyszuka produkty\nWtedy widzi tylko produkty marki Alfa",
+      "given": [
+        "ustawiono filtr marki Alfa"
+      ],
+      "when": "klient wyszuka produkty",
+      "then": [
+        "widzi tylko produkty marki Alfa"
+      ]
+    },
+    {
+      "id": "AC-5",
+      "format": "gwt",
+      "text": "Zakładając, że ustawiono filtr dostępności „od ręki”\nGdy klient wyszuka produkty\nWtedy widzi tylko produkty dostępne od ręki",
+      "given": [
+        "ustawiono filtr dostępności „od ręki”"
+      ],
+      "when": "klient wyszuka produkty",
+      "then": [
+        "widzi tylko produkty dostępne od ręki"
+      ]
+    },
+    {
+      "id": "AC-6",
+      "format": "gwt",
+      "text": "Zakładając, że ustawiono filtr oceny co najmniej 4\nGdy klient wyszuka produkty\nWtedy widzi tylko produkty z oceną co najmniej 4",
+      "given": [
+        "ustawiono filtr oceny co najmniej 4"
+      ],
+      "when": "klient wyszuka produkty",
+      "then": [
+        "widzi tylko produkty z oceną co najmniej 4"
+      ]
+    },
+    {
+      "id": "AC-7",
+      "format": "gwt",
+      "text": "Zakładając, że ustawiono filtr rozmiaru 42 i koloru czarnego\nGdy klient wyszuka produkty\nWtedy widzi tylko produkty spełniające oba warunki",
+      "given": [
+        "ustawiono filtr rozmiaru 42 i koloru czarnego"
+      ],
+      "when": "klient wyszuka produkty",
+      "then": [
+        "widzi tylko produkty spełniające oba warunki"
+      ]
+    }
+  ]
+}

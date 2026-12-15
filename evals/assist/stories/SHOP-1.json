@@ -1,0 +1,46 @@
+{
+  "key": "SHOP-1",
+  "title": "Customer signs in",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a registered customer on the sign-in page\nWhen they log in with their username and password\nThen the dashboard opens\nAnd it shows \"Welcome, <name>\"",
+      "given": [
+        "a registered customer on the sign-in page"
+      ],
+      "when": "they log in with their username and password",
+      "then": [
+        "the dashboard opens",
+        "it shows \"Welcome, <name>\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a customer on the sign-in page\nWhen they log in with a wrong username or a wrong password\nThen they stay on the sign-in page and see \"Invalid username or password\"\nAnd the username they typed stays in the field\nAnd the password field is empty",
+      "given": [
+        "a customer on the sign-in page"
+      ],
+      "when": "they log in with a wrong username or a wrong password",
+      "then": [
+        "they stay on the sign-in page and see \"Invalid username or password\"",
+        "the username they typed stays in the field",
+        "the password field is empty"
+      ]
+    },
+    {
+      "id": "AC-3",
+      "format": "gwt",
+      "text": "Given a customer on the sign-in page\nWhen they log in with the username or the password left empty\nThen they see \"Username and password are required\"",
+      "given": [
+        "a customer on the sign-in page"
+      ],
+      "when": "they log in with the username or the password left empty",
+      "then": [
+        "they see \"Username and password are required\""
+      ]
+    }
+  ]
+}

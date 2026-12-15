@@ -1,0 +1,33 @@
+{
+  "key": "DECK-5",
+  "title": "Re-voting and confirming an estimate",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a revealed round\nWhen the host clicks \"Re-vote\"\nThen a new round starts with no cards picked\nAnd the round number goes up by one",
+      "given": [
+        "a revealed round"
+      ],
+      "when": "the host clicks \"Re-vote\"",
+      "then": [
+        "a new round starts with no cards picked",
+        "the round number goes up by one"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a revealed round\nWhen the host confirms the estimate, with or without a decision note\nThen the item shows \"Estimated: <card>\"\nAnd the next item comes up",
+      "given": [
+        "a revealed round"
+      ],
+      "when": "the host confirms the estimate, with or without a decision note",
+      "then": [
+        "the item shows \"Estimated: <card>\"",
+        "the next item comes up"
+      ]
+    }
+  ]
+}

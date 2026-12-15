@@ -1,0 +1,32 @@
+{
+  "key": "SHOP-6",
+  "title": "Order totals and the order list",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a client signed in through the API\nWhen it orders a product\nThen the order's total is the product's price times the quantity, rounded to 2 decimal places\nAnd the prices are apple 1.20, pear 1.50 and plum 0.80",
+      "given": [
+        "a client signed in through the API"
+      ],
+      "when": "it orders a product",
+      "then": [
+        "the order's total is the product's price times the quantity, rounded to 2 decimal places",
+        "the prices are apple 1.20, pear 1.50 and plum 0.80"
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given two customers who placed orders\nWhen one of them sends GET \"/api/orders\"\nThen the answer lists only the orders they placed themselves",
+      "given": [
+        "two customers who placed orders"
+      ],
+      "when": "one of them sends GET \"/api/orders\"",
+      "then": [
+        "the answer lists only the orders they placed themselves"
+      ]
+    }
+  ]
+}

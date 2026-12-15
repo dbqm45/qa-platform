@@ -1,0 +1,20 @@
+{
+  "key": "SHAPE-3",
+  "title": "Klient usuwa kartę",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Zakładając, że klient ma dwie zapisane karty\nGdy usunie kartę, która nie jest domyślna\nWtedy widzi prośbę o potwierdzenie\nOraz po potwierdzeniu karta znika z listy",
+      "given": [
+        "klient ma dwie zapisane karty"
+      ],
+      "when": "usunie kartę, która nie jest domyślna",
+      "then": [
+        "widzi prośbę o potwierdzenie",
+        "po potwierdzeniu karta znika z listy"
+      ]
+    }
+  ]
+}

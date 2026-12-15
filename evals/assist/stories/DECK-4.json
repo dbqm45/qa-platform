@@ -1,0 +1,17 @@
+{
+  "key": "DECK-4",
+  "title": "Too few votes to judge",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "ears",
+      "text": "When fewer than 3 voters have voted in a revealed round, Sprintdeck shall show \"Insufficient data\" instead of a consensus state."
+    },
+    {
+      "id": "AC-2",
+      "format": "ears",
+      "text": "When every vote in a revealed round is the same card, Sprintdeck shall show \"Full consensus\"."
+    }
+  ]
+}

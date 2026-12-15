@@ -1,0 +1,36 @@
+{
+  "key": "DECK-6",
+  "title": "Room links and room retention",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a link to a room that does not exist\nWhen a person opens it\nThen they see \"This room doesn't exist\" and \"Back to start\"",
+      "given": [
+        "a link to a room that does not exist"
+      ],
+      "when": "a person opens it",
+      "then": [
+        "they see \"This room doesn't exist\" and \"Back to start\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "ears",
+      "text": "Sprintdeck shall delete a room after 90 days without activity."
+    },
+    {
+      "id": "AC-3",
+      "format": "gwt",
+      "text": "Given the start page\nWhen a person pastes text that is not a room link into \"Join\" and clicks \"Join\"\nThen they see \"That doesn't look like a room link.\"",
+      "given": [
+        "the start page"
+      ],
+      "when": "a person pastes text that is not a room link into \"Join\" and clicks \"Join\"",
+      "then": [
+        "they see \"That doesn't look like a room link.\""
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "key": "SHAPE-4",
+  "title": "API: GET /orders pagination",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "free",
+      "text": "Endpoint returns 20 items by default"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "key": "SHAPE-5",
+  "title": "Session timeout warning",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "ears",
+      "text": "While the customer is logged in, when 2 minutes of the session remain, the system shall show a warning with a countdown."
+    }
+  ]
+}

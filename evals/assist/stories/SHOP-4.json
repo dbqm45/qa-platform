@@ -1,0 +1,24 @@
+{
+  "key": "SHOP-4",
+  "title": "The contact form checks the email and the message length",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a customer on the contact page\nWhen they send an email address without \"@\"\nThen they see \"Email must contain @\"",
+      "given": [
+        "a customer on the contact page"
+      ],
+      "when": "they send an email address without \"@\"",
+      "then": [
+        "they see \"Email must contain @\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "ears",
+      "text": "When a customer sends a message longer than 200 characters, the shop shall show \"Message must be at most 200 characters\" and keep the message in the form."
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "key": "SHOP-8",
+  "title": "The dashboard greets the customer",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a signed-in customer named Alice\nWhen she opens the dashboard\nThen she sees \"Welcome, Alice\"",
+      "given": [
+        "a signed-in customer named Alice"
+      ],
+      "when": "she opens the dashboard",
+      "then": [
+        "she sees \"Welcome, Alice\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a signed-in customer\nWhen they open the dashboard\nThen they see the \"Your orders\" section and a \"Log out\" button",
+      "given": [
+        "a signed-in customer"
+      ],
+      "when": "they open the dashboard",
+      "then": [
+        "they see the \"Your orders\" section and a \"Log out\" button"
+      ]
+    }
+  ]
+}

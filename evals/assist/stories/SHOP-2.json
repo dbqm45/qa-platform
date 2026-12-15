@@ -1,0 +1,32 @@
+{
+  "key": "SHOP-2",
+  "title": "An account is locked after failed sign-ins",
+  "type": "story",
+  "acScenarios": [
+    {
+      "id": "AC-1",
+      "format": "gwt",
+      "text": "Given a customer who has failed to sign in twice in a row\nWhen they fail a third time\nThen they see \"Account locked\"",
+      "given": [
+        "a customer who has failed to sign in twice in a row"
+      ],
+      "when": "they fail a third time",
+      "then": [
+        "they see \"Account locked\""
+      ]
+    },
+    {
+      "id": "AC-2",
+      "format": "gwt",
+      "text": "Given a locked account\nWhen the customer signs in with the correct password\nThen they see \"Account locked\"\nAnd the dashboard does not open",
+      "given": [
+        "a locked account"
+      ],
+      "when": "the customer signs in with the correct password",
+      "then": [
+        "they see \"Account locked\"",
+        "the dashboard does not open"
+      ]
+    }
+  ]
+}

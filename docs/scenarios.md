@@ -260,6 +260,13 @@ for an existing one, use `--overwrite`. A synchronisation keeps the kept
 cases like any other scenario of their criterion. Check a case like a draft:
 the requirement, not the model, is the oracle.
 
+`--assist` is not on by default until it meets the bar of its reference set,
+[`evals/assist/`](../evals/assist/README.md): 24 stories with the negative and
+edge cases a tester expects from their criteria, and 6 controls where the
+right answer is none. `tools/assist_eval.py` drafts them as `--assist --yes`
+would and reports how many expected cases were found, how many kept cases were
+invented and how many controls stayed clean.
+
 ## Compiling
 
 ```bash
