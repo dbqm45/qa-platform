@@ -43,7 +43,7 @@ from qa_core.scenarios.sources import LocalFileSource
 from qa_core.scenarios.syncing import Decision, SyncItem, apply_sync, plan_sync
 from qa_core.steps.registry import StepRegistry
 from qa_core.storage import StorageError
-from qa_execution.assist import model_from_env, request_proposals
+from qa_execution.assist import model_from_env, request_gateway_answer, request_proposals
 from qa_execution.builtin import builtin_adapters, builtin_registry
 from qa_execution.definition import (
     StorySourceError,
@@ -54,6 +54,7 @@ from qa_execution.definition import (
 from qa_execution.definition import settings_from_env as definition_settings
 from qa_execution.fingerprint import differences as fingerprint_differences
 from qa_execution.history import ExecutionNotFoundError, list_executions, show_execution
+from qa_execution.model_gateway import GatewayLink, organization_model
 from qa_execution.pdi import (
     EVENTS_URL_VARIABLE,
     SECRET_VARIABLE,
@@ -675,15 +676,31 @@ def _assist_cases(
 ) -> list[DraftScenario]:
     """``--assist``: Claude's negative and edge cases that pass the checks and are kept."""
     criteria = [d.criterion for d in chosen]
-    model = model_from_env(os.environ)
-    typer.echo(
-        f"\nAsking {model} for negative and edge cases of "
-        f"{', '.join(c.id for c in criteria)} (the criteria are sent to Anthropic)..."
-    )
+    try:
+        gateway = _assist_gateway()
+    except AssistError as error:
+        typer.echo(f"Error: --assist: {error}; nothing was written.", err=True)
+        raise typer.Exit(EXIT_ERROR) from None
+    keys = ", ".join(c.id for c in criteria)
+    if gateway is None:
+        model = model_from_env(os.environ)
+        typer.echo(
+            f"\nAsking {model} for negative and edge cases of {keys} "
+            "(the criteria are sent to Anthropic)..."
+        )
+    else:
+        model = model_from_env(os.environ, gateway.model)
+        typer.echo(
+            f"\nAsking {model} through {gateway.organization}'s model gateway for negative and "
+            f"edge cases of {keys} (the criteria are sent to {gateway.host})..."
+        )
     try:
         pages_text = pages.read_text(encoding="utf-8") if pages is not None else None
         request = assist_request(story, criteria, registry, pages_text)
-        answer = request_proposals(request, model=model)
+        if gateway is None:
+            answer = request_proposals(request, model=model)
+        else:
+            answer = request_gateway_answer(request, gateway, model=model).text
         checked = check_proposals(
             story, criteria, parse_proposals(answer), registry, taken=[d.name for d in chosen]
         )
@@ -707,6 +724,34 @@ def _assist_cases(
         if yes or typer.confirm(f"Keep {case.name}?", default=True):
             kept.append(case)
     return kept
+
+
+def _assist_gateway() -> GatewayLink | None:
+    """The organization's model gateway, asked of DI Quality; None: ask Anthropic directly.
+
+    Without ``QA_QUALITY_URL`` there is no organization to ask. With it, DI Quality
+    must answer: a 404 (no gateway) is the only answer that lets the story go to
+    Anthropic, so a sign-in or a service that cannot be read stops --assist.
+    """
+    try:
+        settings = quality_settings_from_env(os.environ)
+    except UploadError as error:
+        raise AssistError(str(error)) from None
+    if settings is None:
+        return None
+    if settings.token is None:
+        session, why = _sign_in(note=False)
+        person, problem = _person_settings(settings, session, why)
+        if person is None:
+            raise AssistError(
+                f"{URL_VARIABLE} is set, so the organization's model is asked of DI Quality: "
+                f"{problem}"
+            )
+        settings = person
+    gateway = organization_model(settings, os.environ)
+    if gateway is None:
+        typer.echo("The organization has no model gateway; --assist asks Anthropic directly.")
+    return gateway
 
 
 _DECISION_LABELS = {

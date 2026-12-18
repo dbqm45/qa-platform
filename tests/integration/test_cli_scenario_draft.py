@@ -6,12 +6,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from typer.testing import CliRunner
 
 from qa_cli import main
 from qa_cli.main import app
+from qa_execution.assist import AssistAnswer
 from qa_execution.definition import fetch_story
+from qa_execution.model_gateway import GatewayLink, organization_model
 from tests.unit.test_definition import ANSWER, SOURCE, TOKEN, Server
 
 runner = CliRunner()
@@ -42,6 +45,8 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Server:
     monkeypatch.setenv("QA_DEFINITION_URL", "https://definition.example.com")
     monkeypatch.setenv("QA_DEFINITION_TOKEN", TOKEN)
     monkeypatch.delenv("QA_DEFINITION_WORKSPACE", raising=False)
+    for name in ("QA_QUALITY_URL", "QA_QUALITY_TOKEN", "QA_QUALITY_ORG", "QA_ASSIST_MODEL"):
+        monkeypatch.delenv(name, raising=False)
     return fake
 
 
@@ -355,3 +360,130 @@ def test_assist_options_are_refused_where_they_do_not_apply(
     existing = draft(project, "--assist", "--yes")
     assert existing.exit_code == 1
     assert "--assist drafts a new file" in existing.stderr
+
+
+# --- The organization's model gateway (AN14) -----------------------------------
+
+QUALITY_TOKEN = "dqu_" + "B" * 43
+
+
+def quality_answers(monkeypatch: pytest.MonkeyPatch, answer: httpx.Response) -> list[httpx.Request]:
+    """DI Quality's GET /api/v1/model answering ``answer``; the requests it got."""
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return answer
+
+    monkeypatch.setattr(
+        main,
+        "organization_model",
+        functools.partial(organization_model, transport=httpx.MockTransport(handle)),
+    )
+    monkeypatch.setenv("QA_QUALITY_URL", "https://quality.example.com")
+    monkeypatch.setenv("QA_QUALITY_TOKEN", QUALITY_TOKEN)
+    return seen
+
+
+def fake_gateway(monkeypatch: pytest.MonkeyPatch, *cases: dict[str, Any]) -> list[tuple[str, str]]:
+    asked: list[tuple[str, str]] = []
+
+    def request_gateway_answer(request: Any, link: GatewayLink, *, model: str) -> AssistAnswer:
+        asked.append((link.host, model))
+        return AssistAnswer(json.dumps({"proposals": list(cases)}), model, 1, 1)
+
+    monkeypatch.setattr(main, "request_gateway_answer", request_gateway_answer)
+    return asked
+
+
+GATEWAY_ANSWER = {
+    "connection": {
+        "organization": "acme",
+        "base_url": "https://gateway.acme.example",
+        "auth": "suite_token",
+        "protocol": "openai",
+        "default_model": "org-default",
+        "fast_model": None,
+        "updated_at": "2026-12-18T10:00:00Z",
+        "updated_by": "Ada",
+    },
+    "gateway_token": {"access_token": "suite-gateway-token", "expires_in": 280},
+}
+
+
+def test_assist_asks_the_organizations_gateway(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = quality_answers(monkeypatch, httpx.Response(200, json=GATEWAY_ANSWER))
+    direct = fake_model(monkeypatch, ASSIST_CASE)
+    asked = fake_gateway(monkeypatch, ASSIST_CASE)
+
+    result = draft(project, "--assist", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert asked == [("gateway.acme.example", "org-default")]
+    assert direct == []
+    assert "through acme's model gateway" in result.stdout
+    assert "(the criteria are sent to gateway.acme.example)" in result.stdout
+    assert "suite-gateway-token" not in result.output
+    assert seen[0].headers["authorization"] == f"Bearer {QUALITY_TOKEN}"
+    assert "@neg" in feature(project)
+
+
+def test_assist_model_can_still_be_named_with_a_gateway(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quality_answers(monkeypatch, httpx.Response(200, json=GATEWAY_ANSWER))
+    asked = fake_gateway(monkeypatch)
+    monkeypatch.setenv("QA_ASSIST_MODEL", "org-other")
+
+    assert draft(project, "--assist", "--yes").exit_code == 0
+    assert asked == [("gateway.acme.example", "org-other")]
+
+
+def test_assist_without_a_gateway_asks_anthropic(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    none = {"error": "the organization has no model connection", "organization": "acme"}
+    quality_answers(monkeypatch, httpx.Response(404, json=none))
+    sent = fake_model(monkeypatch, ASSIST_CASE)
+
+    result = draft(project, "--assist", "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert "The organization has no model gateway; --assist asks Anthropic directly." in (
+        result.stdout
+    )
+    assert "(the criteria are sent to Anthropic)" in result.stdout
+    assert len(sent) == 1
+
+
+def test_assist_stops_when_the_organizations_choice_cannot_be_read(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quality_answers(monkeypatch, httpx.Response(503, json={"error": "identity is down"}))
+    sent = fake_model(monkeypatch, ASSIST_CASE)
+
+    result = draft(project, "--assist", "--yes")
+
+    assert result.exit_code == 1
+    assert "cannot read the organization's model (HTTP 503: identity is down)" in result.stderr
+    assert sent == []
+    assert not (project / "scenarios" / "PAY-125.feature").exists()
+
+
+def test_assist_needs_a_sign_in_when_quality_is_set(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = quality_answers(monkeypatch, httpx.Response(200, json=GATEWAY_ANSWER))
+    monkeypatch.delenv("QA_QUALITY_TOKEN")
+    monkeypatch.setattr(main, "_sign_in", lambda note=True: (None, "not signed in"))
+    sent = fake_model(monkeypatch, ASSIST_CASE)
+
+    result = draft(project, "--assist", "--yes")
+
+    assert result.exit_code == 1
+    assert "QA_QUALITY_URL is set, so the organization's model is asked of DI Quality" in (
+        result.stderr
+    )
+    assert seen == [] and sent == []

@@ -291,7 +291,8 @@ answer): [`docs/configuration.md`](docs/configuration.md#reading-stories-from-di
 without an LLM: sentences that match qa's steps are ready, the rest stay under a `# TODO` until rewritten.
 Run again after the story changed, it keeps the file in step: renumbered criteria follow, changed ones are
 marked for review, removed ones are tagged `@obsolete`, new ones are offered. `--assist` (the `assist` extra)
-also asks Claude for negative and edge cases, each checked against a word-for-word quote of its criterion:
+also asks Claude for negative and edge cases, each checked against a word-for-word quote of its criterion, or the
+organization's own model gateway when it named one in the suite (read through DI Quality):
 [`docs/scenarios.md`](docs/scenarios.md#drafting-scenarios-from-a-story), rules in
 [`docs/test-design.md`](docs/test-design.md).
 
