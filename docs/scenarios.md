@@ -260,7 +260,39 @@ for an existing one, use `--overwrite`. A synchronisation keeps the kept
 cases like any other scenario of their criterion. Check a case like a draft:
 the requirement, not the model, is the oracle.
 
-`--assist` is not on by default until it meets the bar of its reference set,
+#### The organization's model gateway
+
+An organization of the suite may name its own model gateway in DI Identity
+(the address, how it authenticates, its protocol and default model; never a
+key). Then `--assist` asks that gateway and not Anthropic. `qa` learns it from
+DI Quality, with the credential it uploads runs with:
+
+```bash
+export QA_QUALITY_URL=https://quality.example.com
+qa login                                # or QA_QUALITY_TOKEN=dqu_… in CI
+export QA_QUALITY_ORG=acme              # when you are an editor in several organizations
+qa scenario draft PAY-125 --assist
+```
+
+- Without `QA_QUALITY_URL`, nothing changes: `--assist` asks Anthropic.
+- With it, `qa` asks DI Quality (`GET /api/v1/model`) first. A gateway that
+  takes the suite's tokens gets a short-lived token DI Quality hands out; one
+  with its own key gets `QA_AI_GATEWAY_KEY`. An Anthropic-protocol gateway is
+  asked with the same SDK, an OpenAI-protocol one through chat completions
+  with the same JSON shape (`response_format`). Neither gets
+  `ANTHROPIC_API_KEY`.
+- The model is the connection's default model; `QA_ASSIST_MODEL` names
+  another the gateway serves. The request carries the answer's shape only,
+  not Anthropic's effort or fallback model, which a gateway may not know.
+- When the organization has no gateway (DI Quality answers 404), `--assist`
+  asks Anthropic as above and says so.
+- When the organization's choice cannot be read (not signed in, DI Quality or
+  DI Identity unreachable, a connection without a protocol or model yet),
+  `--assist` stops and writes nothing: the story never goes where the
+  organization did not choose.
+- The story goes from `qa` to the gateway; DI Quality sees only who asked.
+
+
 [`evals/assist/`](../evals/assist/README.md): 24 stories with the negative and
 edge cases a tester expects from their criteria, and 6 controls where the
 right answer is none. `tools/assist_eval.py` drafts them as `--assist --yes`
