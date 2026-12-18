@@ -594,7 +594,7 @@ wheels = [
 
 [[package]]
 name = "qa-platform"
-version = "0.2.9"
+version = "0.2.10"
 source = { editable = "." }
 dependencies = [
     { name = "cucumber-expressions" },
