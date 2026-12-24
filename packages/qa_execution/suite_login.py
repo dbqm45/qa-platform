@@ -14,7 +14,11 @@ refreshes gives ``started_by``, and its fresh access token is what DI Quality
 takes a run with when ``QA_QUALITY_TOKEN`` is not set. Since 0.2.5 the sign-in
 asks for ``organization:*`` too (DI Quality needs the person's roles in each
 organization); an older session has only ``openid`` and is told to sign in again
-before it can upload.
+before it can upload. ``qa login --organization <alias>`` asks for one
+organization alone (``organization:<alias>``): its tokens name no other, so DI
+Quality can put a run nowhere else. That is checked on the access token after the
+sign-in and before each use (``organization_problem()``); DI Quality checks the
+token itself.
 
 The ID token is read without checking its signature: it comes straight from
 the issuer's token endpoint over TLS (OpenID Connect Core 3.1.3.7), and its
@@ -28,6 +32,7 @@ import binascii
 import hashlib
 import json
 import os
+import re
 import secrets
 import stat
 import tempfile
@@ -48,6 +53,11 @@ SCOPE = "openid organization:*"
 OLD_SCOPE = "openid"
 """The scope of a session from qa before 0.2.5 (no ``scope`` in its file)."""
 ORGANIZATIONS_SCOPE = "organization:*"
+ORGANIZATION_SCOPE_PREFIX = "organization:"
+ORGANIZATION_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+"""An organization's alias in the suite, as DI Quality checks it."""
+QUALITY_AUDIENCE = "di-quality"
+"""DI Quality's client in DI Identity: its roles are the ones the token holds for it."""
 DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -85,6 +95,7 @@ class DeviceCode:
     interval: int
     code_verifier: str = field(repr=False, default="")
     """PKCE (RFC 7636, S256): DI Identity asks every public client for it, this grant too."""
+    scope: str = SCOPE
 
 
 @dataclass(frozen=True)
@@ -103,8 +114,15 @@ class Session:
         return {"name": self.name, "id": self.sub, "kind": "human"}
 
     def names_organizations(self) -> bool:
-        """Whether its tokens carry the person's organizations and roles (``organization:*``)."""
-        return ORGANIZATIONS_SCOPE in self.scope.split()
+        """Whether its tokens carry the person's roles in their organizations, or in one."""
+        return any(s.startswith(ORGANIZATION_SCOPE_PREFIX) for s in self.scope.split())
+
+    def organization(self) -> str | None:
+        """The one organization the person signed in to (``--organization``); None: all theirs."""
+        for part in self.scope.split():
+            if part.startswith(ORGANIZATION_SCOPE_PREFIX) and part != ORGANIZATIONS_SCOPE:
+                return part.removeprefix(ORGANIZATION_SCOPE_PREFIX)
+        return None
 
 
 # --- Configuration ------------------------------------------------------------
@@ -196,17 +214,33 @@ def discover(issuer: str, *, transport: httpx.BaseTransport | None = None) -> En
     )
 
 
+def login_scope(organization: str | None) -> str:
+    """What the sign-in asks for: the roles in one organization, or in all the person's."""
+    if organization is None:
+        return SCOPE
+    if not ORGANIZATION_PATTERN.fullmatch(organization):
+        raise LoginError(
+            f"{organization!r} is not an organization's alias (lower-case letters, digits and -)"
+        )
+    return f"openid {ORGANIZATION_SCOPE_PREFIX}{organization}"
+
+
 def start_device_login(
-    endpoints: Endpoints, client_id: str, *, transport: httpx.BaseTransport | None = None
+    endpoints: Endpoints,
+    client_id: str,
+    *,
+    organization: str | None = None,
+    transport: httpx.BaseTransport | None = None,
 ) -> DeviceCode:
     """Ask for a code the person confirms in the browser (RFC 8628 3.1), with PKCE S256."""
+    scope = login_scope(organization)
     verifier = secrets.token_urlsafe(48)
     challenge = (
         base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     )
     form = {
         "client_id": client_id,
-        "scope": SCOPE,
+        "scope": scope,
         "code_challenge": challenge,
         "code_challenge_method": "S256",
     }
@@ -217,7 +251,10 @@ def start_device_login(
         raise LoginError(f"cannot reach the identity service ({type(error).__name__})") from None
     body = _json(response, "device authorization")
     if response.status_code != 200:
-        raise LoginError(f"the identity service refused to start a sign-in: {_oauth_error(body)}")
+        named = f"; is the organization {organization} right?" if organization is not None else ""
+        raise LoginError(
+            f"the identity service refused to start a sign-in: {_oauth_error(body)}{named}"
+        )
     try:
         device_code, user_code, uri = (
             body["device_code"],
@@ -241,6 +278,7 @@ def start_device_login(
         expires_in=expires_in,
         interval=max(interval, 1),
         code_verifier=verifier,
+        scope=scope,
     )
 
 
@@ -274,7 +312,7 @@ def wait_for_login(
                 continue
             body = _json(response, "the token endpoint")
             if response.status_code == 200:
-                return _session(endpoints.issuer, client_id, body, clock)
+                return _session(endpoints.issuer, client_id, body, clock, scope=device.scope)
             error = body.get("error")
             if error == "authorization_pending":
                 continue
@@ -391,18 +429,59 @@ def _session(
     )
 
 
-def id_token_claims(id_token: str, *, issuer: str, client_id: str, now: float) -> dict[str, Any]:
-    """The claims of an ID token from the token endpoint; iss, aud/azp, exp and sub checked."""
-    parts = id_token.split(".")
+def organization_problem(session: Session) -> str | None:
+    """Why the session cannot work in the one organization it was signed in to; None when it can.
+
+    The access token must give a role in DI Quality there and name no other organization, so
+    that a run can go nowhere else. Read, not verified: DI Quality verifies it.
+    """
+    chosen = session.organization()
+    if chosen is None:
+        return None
+    if session.access_token is None:
+        return "the identity service gave no access token; run qa login again"
+    try:
+        claim = _jwt_claims(session.access_token, "access token").get("organization")
+    except LoginError as error:
+        return str(error)
+    organizations = set(claim) if isinstance(claim, dict | list) else set()
+    if chosen not in organizations:
+        return (
+            f"the identity service gives you nothing in the organization {chosen}: check its "
+            "alias, or ask its administrator for a role in DI Quality"
+        )
+    if organizations != {chosen}:
+        return f"the identity service gives more than the organization {chosen}; run qa login again"
+    if not _quality_roles(claim, chosen):
+        return f"you have no role in DI Quality in the organization {chosen}; ask its administrator"
+    return None
+
+
+def _quality_roles(claim: Any, organization: str) -> list[Any]:
+    """``organization.<alias>.resource_access.di-quality.roles`` of an access token."""
+    value = claim
+    for key in (organization, "resource_access", QUALITY_AUDIENCE, "roles"):
+        value = value.get(key) if isinstance(value, dict) else None
+    return value if isinstance(value, list) else []
+
+
+def _jwt_claims(token: str, what: str) -> dict[str, Any]:
+    parts = token.split(".")
     if len(parts) != 3:
-        raise LoginError("the ID token is not a JWT")
+        raise LoginError(f"the {what} cannot be read: it is not a JWT")
     try:
         padded = parts[1] + "=" * (-len(parts[1]) % 4)
         claims = json.loads(base64.urlsafe_b64decode(padded))
     except (binascii.Error, ValueError):
-        raise LoginError("the ID token cannot be read") from None
+        raise LoginError(f"the {what} cannot be read") from None
     if not isinstance(claims, dict):
-        raise LoginError("the ID token cannot be read")
+        raise LoginError(f"the {what} cannot be read")
+    return claims
+
+
+def id_token_claims(id_token: str, *, issuer: str, client_id: str, now: float) -> dict[str, Any]:
+    """The claims of an ID token from the token endpoint; iss, aud/azp, exp and sub checked."""
+    claims = _jwt_claims(id_token, "ID token")
     if claims.get("iss") != issuer:
         raise LoginError("the ID token is from another issuer")
     audience = claims.get("aud")

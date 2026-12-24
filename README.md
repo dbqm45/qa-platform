@@ -281,7 +281,8 @@ then links the run's page there as its `report_url`; `uv run qa execution upload
 stored one again: [`docs/configuration.md`](docs/configuration.md#uploading-runs-to-di-quality).
 On your own computer `uv run qa login --issuer <suite issuer>` signs you in to the
 suite (a code confirmed in the browser, no password), so the result also says who
-started the run (`started_by`) and DI Quality needs no token; `qa whoami`, `qa logout`. CI needs no login:
+started the run (`started_by`) and DI Quality needs no token; in several organizations add
+`--organization <alias>`. `qa whoami`, `qa logout`. CI needs no login:
 [`docs/configuration.md`](docs/configuration.md#signing-in-to-the-suite).
 
 `uv run qa story show PAY-124` prints a story from DI Definition with its acceptance criteria numbered

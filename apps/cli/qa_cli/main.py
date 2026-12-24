@@ -82,7 +82,7 @@ from qa_execution.quality import (
 from qa_execution.quality import settings_from_env as quality_settings_from_env
 from qa_execution.rerun import NothingToRerunError, rerun_execution
 from qa_execution.service import SpecificationRun, TestRun, TestRunError, run_scenario
-from qa_execution.suite_login import Session, signed_in
+from qa_execution.suite_login import Session, organization_problem, signed_in
 from qa_execution.summary import summarize
 from qa_reporting.junit import SuiteInput, render_junit
 from qa_reporting.summary import all_ok, render_markdown, render_text
@@ -1115,7 +1115,13 @@ def _person_settings(
         )
     if session.access_token is None:
         return None, "the identity service gave no access token; run qa login again"
-    return as_person(quality, session.access_token), None
+    problem = organization_problem(session)
+    if problem is not None:
+        return None, problem
+    try:
+        return as_person(quality, session.access_token, session.organization()), None
+    except UploadError as error:
+        return None, str(error)
 
 
 def _send_run(

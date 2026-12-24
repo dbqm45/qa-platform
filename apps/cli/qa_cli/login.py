@@ -14,6 +14,8 @@ from qa_execution.suite_login import (
     discover,
     issuer_url,
     load_session,
+    login_scope,
+    organization_problem,
     refresh,
     remove_session,
     revoke,
@@ -34,6 +36,20 @@ IssuerOption = Annotated[
     ),
 ]
 
+OrganizationOption = Annotated[
+    str | None,
+    typer.Option(
+        "--organization",
+        help="Sign in to one organization (its alias in the suite, e.g. acme): your runs then go "
+        "to its projects only. Default: all your organizations.",
+    ),
+]
+
+
+def _where(session: Session) -> str:
+    organization = session.organization()
+    return f", in the organization {organization}" if organization is not None else ""
+
 
 def _stored(path: Path) -> Session | None:
     try:
@@ -42,12 +58,13 @@ def _stored(path: Path) -> Session | None:
         return None
 
 
-def login_command(issuer: IssuerOption = None) -> None:
+def login_command(issuer: IssuerOption = None, organization: OrganizationOption = None) -> None:
     """Sign in to the suite with a code confirmed in the browser (no password here).
 
     Your name and suite id then go to pdi with each test run you start (started_by),
     and without QA_QUALITY_TOKEN qa test sends the run to DI Quality in your name.
-    Not needed in CI.
+    With --organization the sign-in is for that organization alone; sign in again to
+    change it. Not needed in CI.
     """
     path = session_path(os.environ)
     previous = _stored(path)
@@ -61,14 +78,19 @@ def login_command(issuer: IssuerOption = None) -> None:
         raise typer.Exit(EXIT_ERROR)
     client_id = client_id_from_env(os.environ)
     try:
+        login_scope(organization)  # a bad alias is refused before anything is asked
         endpoints = discover(issuer_url(chosen))
-        device = start_device_login(endpoints, client_id)
+        device = start_device_login(endpoints, client_id, organization=organization)
         typer.echo(f"Open {device.verification_uri} and enter the code {device.user_code}")
         if device.verification_uri_complete:
             typer.echo(f"(or open {device.verification_uri_complete})")
         minutes = device.expires_in // 60 or 1
         typer.echo(f"Waiting for the confirmation (the code is valid for {minutes} min)...")
         session = wait_for_login(endpoints, client_id, device)
+        problem = organization_problem(session)
+        if problem is not None:
+            revoke(session)  # not kept, so ended there too; the previous sign-in stays
+            raise LoginError(problem)
         save_session(path, session)
     except LoginError as error:
         typer.echo(f"Error: {error}", err=True)
@@ -78,7 +100,7 @@ def login_command(issuer: IssuerOption = None) -> None:
         raise typer.Exit(EXIT_ERROR) from None
     if previous is not None and previous.refresh_token != session.refresh_token:
         revoke(previous)
-    typer.echo(f"Signed in as {session.name} at {session.issuer}.")
+    typer.echo(f"Signed in as {session.name} at {session.issuer}{_where(session)}.")
 
 
 def whoami_command() -> None:
@@ -98,7 +120,10 @@ def whoami_command() -> None:
     except OSError as error:
         typer.echo(f"Error: cannot write {path} ({error.strerror})", err=True)
         raise typer.Exit(EXIT_ERROR) from None
-    typer.echo(f"{renewed.name} (suite id {renewed.sub}) at {renewed.issuer}")
+    typer.echo(f"{renewed.name} (suite id {renewed.sub}) at {renewed.issuer}{_where(renewed)}")
+    problem = organization_problem(renewed)
+    if problem is not None:
+        typer.echo(f"note: {problem}", err=True)
 
 
 def logout_command() -> None:

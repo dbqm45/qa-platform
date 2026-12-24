@@ -29,7 +29,7 @@ from tests.integration.test_cli_pdi import (  # noqa: F401
     project,
     runner,
 )
-from tests.unit.test_suite_login import ACCESS_TOKEN
+from tests.unit.test_suite_login import ACCESS_TOKEN, access_token, roles
 
 TOKEN = "dqu_" + "q" * 43
 PERSON_TOKEN = ACCESS_TOKEN
@@ -49,6 +49,7 @@ class FakeQuality:
     """Who sent each accepted run: ``token`` or ``person``."""
     organizations: list[str | None] = field(default_factory=list)
     """The X-Quality-Organization header of each request."""
+    person_token: str = PERSON_TOKEN
 
 
 @pytest.fixture
@@ -63,7 +64,7 @@ def quality_service() -> Iterator[FakeQuality]:
                 assert self.path == "/api/v1/executions", self.path
                 assert self.headers["content-type"] == "application/json"
                 fake.organizations.append(self.headers.get("x-quality-organization"))
-                sender = {f"Bearer {TOKEN}": "token", f"Bearer {PERSON_TOKEN}": "person"}.get(
+                sender = {f"Bearer {TOKEN}": "token", f"Bearer {fake.person_token}": "person"}.get(
                     self.headers["authorization"]
                 )
                 if sender is not None:
@@ -395,6 +396,60 @@ def test_the_organization_is_named_when_set(
 
     assert result.exit_code == 0, result.output
     assert signed_in.senders == ["person"] and signed_in.organizations == ["globex"]
+
+
+def _sign_in_to(suite_identity: Any, organization: str, claim: Any) -> None:
+    suite_identity.polls = ["ok"]
+    suite_identity.access_token = access_token(claim)
+    result = runner.invoke(app, ["login", "--organization", organization])
+    assert result.exit_code == 0, result.output
+
+
+def test_a_sign_in_to_one_organization_sends_without_naming_it(
+    signed_in: FakeQuality, suite_identity: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _sign_in_to(suite_identity, "globex", {"globex": roles("editor")})
+    signed_in.person_token = suite_identity.access_token
+    assert _qa("test", "-s", "health.feature").exit_code == 0
+    monkeypatch.setenv("QA_QUALITY_ORG", "globex")
+    assert _qa("test", "-s", "health.feature").exit_code == 0
+    assert signed_in.senders == ["person", "person"]
+    assert signed_in.organizations == [None, None], "the token names it"
+
+
+def test_another_organization_than_the_sign_in_s_is_not_sent_to(
+    signed_in: FakeQuality, suite_identity: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _qa("test", "-s", "health.feature", "--no-upload")
+    (stored,) = _execution_ids(first.output)
+    _sign_in_to(suite_identity, "acme", {"acme": roles("editor")})
+    monkeypatch.setenv("QA_QUALITY_ORG", "globex")
+
+    result = _qa("test", "-s", "health.feature")
+    assert result.exit_code == 0, result.output
+    why = (
+        "you are signed in to the organization acme, but QA_QUALITY_ORG is globex; "
+        "run qa login --organization globex, or unset QA_QUALITY_ORG"
+    )
+    assert f"not uploaded: {why}" in result.stderr
+    again = _qa("execution", "upload", stored)
+    assert again.exit_code == 1 and why in again.stderr
+    assert signed_in.senders == []
+
+
+def test_a_refreshed_token_for_more_organizations_is_not_sent(
+    signed_in: FakeQuality, suite_identity: Any
+) -> None:
+    _sign_in_to(suite_identity, "acme", {"acme": roles("editor")})
+    suite_identity.access_token = access_token({"acme": roles("editor"), "globex": roles("editor")})
+
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert "not uploaded: the identity service gives more than the organization acme" in (
+        result.stderr
+    )
+    assert signed_in.senders == []
 
 
 def test_a_bad_organization_is_reported(

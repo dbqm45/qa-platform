@@ -9,8 +9,9 @@ for localhost) is set. Then one of two credentials:
 - without it, the person signed in with ``qa login``: the session's fresh access
   token, so the run is sent in their name (since 0.2.5). DI Quality finds the
   project by qa.yaml's ``project.id`` in an organization where the person is an
-  editor or admin; when the id is in several, ``QA_QUALITY_ORG`` names one
-  (header ``X-Quality-Organization``).
+  editor or admin. When the id is in several, ``qa login --organization``
+  signs in to one of them, or ``QA_QUALITY_ORG`` names it (header
+  ``X-Quality-Organization``, only for a sign-in to all of them).
 
 One request per execution:
 
@@ -40,6 +41,7 @@ from qa_core.config import load_config
 from qa_core.redaction import MASK
 from qa_execution.history import show_execution
 from qa_execution.pdi import LOCAL_HOSTS, PublishError, PublishOptions, resolve_subject
+from qa_execution.suite_login import ORGANIZATION_PATTERN
 from qa_schemas.project import Project
 from qa_schemas.results import ExecutionReport
 
@@ -49,8 +51,6 @@ ORGANIZATION_VARIABLE = "QA_QUALITY_ORG"
 ORGANIZATION_HEADER = "x-quality-organization"
 API_PATH = "/api/v1/executions"
 TOKEN_PATTERN = re.compile(r"^dqu_[A-Za-z0-9_-]{43}$")
-ORGANIZATION_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-"""An organization's alias in the suite, as DI Quality checks it."""
 SIGN_IN_HINT = f"sign in with qa login, or set {TOKEN_VARIABLE}"
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -80,9 +80,23 @@ class QualitySettings:
     """The token is a person's access token from qa login, not an upload token."""
 
 
-def as_person(settings: QualitySettings, access_token: str) -> QualitySettings:
-    """The settings that send runs in the name of the person signed in with qa login."""
-    return QualitySettings(settings.endpoint, access_token, settings.organization, person=True)
+def as_person(
+    settings: QualitySettings, access_token: str, signed_in_to: str | None = None
+) -> QualitySettings:
+    """The settings that send runs in the name of the person signed in with qa login.
+
+    ``signed_in_to``: the one organization the access token is for; it need not be named again.
+    UploadError when ``QA_QUALITY_ORG`` names another.
+    """
+    named = settings.organization
+    if signed_in_to is None:
+        return QualitySettings(settings.endpoint, access_token, named, person=True)
+    if named is not None and named != signed_in_to:
+        raise UploadError(
+            f"you are signed in to the organization {signed_in_to}, but {ORGANIZATION_VARIABLE} "
+            f"is {named}; run qa login --organization {named}, or unset {ORGANIZATION_VARIABLE}"
+        )
+    return QualitySettings(settings.endpoint, access_token, person=True)
 
 
 @dataclass(frozen=True)

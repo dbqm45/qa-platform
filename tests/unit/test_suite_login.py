@@ -28,6 +28,17 @@ def _b64(data: dict[str, Any]) -> str:
     return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
 
 
+def access_token(organization: Any) -> str:
+    """An access token whose ``organization`` claim is this, as DI Identity gives it."""
+    claims = {"iss": ISSUER, "sub": SUB, "aud": "di-quality", "organization": organization}
+    return f"{_b64({'alg': 'RS256'})}.{_b64(claims)}.signature"
+
+
+def roles(*names: str) -> dict[str, Any]:
+    """What an organization holds in that claim: the person's roles in DI Quality there."""
+    return {"resource_access": {"di-quality": {"roles": list(names)}}}
+
+
 def id_token(issuer: str = ISSUER, **claims: Any) -> str:
     base = {
         "iss": issuer,
@@ -53,6 +64,8 @@ class FakeIdentity:
     issuer: str = ISSUER
     interval: int = 5
     challenge: str | None = None
+    access_token: str = ACCESS_TOKEN
+    device_error: str | None = None
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -76,6 +89,8 @@ class FakeIdentity:
             )
         if path == f"{base}/protocol/openid-connect/auth/device":
             self.challenge = form.get("code_challenge")
+            if self.device_error is not None:
+                return httpx.Response(400, json={"error": self.device_error})
             return httpx.Response(
                 200,
                 json={
@@ -101,7 +116,7 @@ class FakeIdentity:
             return httpx.Response(
                 200,
                 json={
-                    "access_token": ACCESS_TOKEN,
+                    "access_token": self.access_token,
                     "refresh_token": self.refresh_token,
                     "id_token": id_token(self.issuer, **self.claims),
                 },
@@ -124,10 +139,14 @@ class Clock:
         return self.now
 
 
-def _login(fake: FakeIdentity, clock: Clock | None = None) -> sl.Session:
+def _login(
+    fake: FakeIdentity, clock: Clock | None = None, organization: str | None = None
+) -> sl.Session:
     clock = clock or Clock()
     endpoints = sl.discover(ISSUER, transport=fake.transport())
-    device = sl.start_device_login(endpoints, "di-quality-cli", transport=fake.transport())
+    device = sl.start_device_login(
+        endpoints, "di-quality-cli", organization=organization, transport=fake.transport()
+    )
     return sl.wait_for_login(
         endpoints,
         "di-quality-cli",
@@ -298,6 +317,67 @@ def test_login_asks_for_the_organizations() -> None:
     assert session.scope == "openid organization:*" and session.names_organizations()
     assert session.access_token == ACCESS_TOKEN
     assert ACCESS_TOKEN not in repr(session)
+
+
+def test_login_to_one_organization_asks_for_it_alone(tmp_path: Path) -> None:
+    fake = FakeIdentity(access_token=access_token({"acme": roles("editor")}))
+    session = _login(fake, organization="acme")
+    device_request = next(form for path, form in fake.requests if path.endswith("/auth/device"))
+    assert device_request["scope"] == "openid organization:acme"
+    assert session.organization() == "acme" and session.names_organizations()
+    assert sl.organization_problem(session) is None
+
+    path = tmp_path / "session.json"
+    sl.save_session(path, session)
+    stored = sl.load_session(path)
+    assert stored is not None and stored.organization() == "acme"
+    renewed = sl.refresh(stored, transport=fake.transport())
+    assert renewed.organization() == "acme"
+    assert "scope" not in fake.requests[-1][1]
+
+
+def test_a_sign_in_to_all_organizations_works_in_none_of_them_by_name() -> None:
+    assert _session().organization() is None
+    assert _session(scope="openid").organization() is None
+    assert sl.organization_problem(_session()) is None
+
+
+@pytest.mark.parametrize("alias", ["*", "", "Acme", "acme globex", "acme offline_access", "-a"])
+def test_an_organization_is_an_alias(alias: str) -> None:
+    fake = FakeIdentity()
+    with pytest.raises(sl.LoginError, match="not an organization's alias"):
+        _login(fake, organization=alias)
+    assert not [path for path, _ in fake.requests if path.endswith("/auth/device")]
+
+
+def test_an_organization_the_identity_service_refuses() -> None:
+    with pytest.raises(sl.LoginError, match=r"invalid_scope.*organization initech"):
+        _login(FakeIdentity(device_error="invalid_scope"), organization="initech")
+
+
+@pytest.mark.parametrize(
+    ("token", "problem"),
+    [
+        (access_token({}), "gives you nothing in the organization acme"),
+        (access_token(None), "gives you nothing in the organization acme"),
+        (access_token({"globex": roles("editor")}), "gives you nothing in the organization acme"),
+        (access_token({"acme": roles("viewer"), "globex": roles("admin")}), "more than"),
+        (access_token({"acme": {"groups": []}}), "no role in DI Quality"),
+        (access_token({"acme": roles("viewer")}), None),
+        (access_token(["acme"]), "no role in DI Quality"),
+        ("opaque", "cannot be read"),
+        (None, "no access token"),
+    ],
+)
+def test_the_token_must_be_for_the_chosen_organization_alone(
+    token: str | None, problem: str | None
+) -> None:
+    session = sl.Session(
+        ISSUER, "di-quality-cli", SUB, "Ola", "rt-1", "openid organization:acme", token
+    )
+    found = sl.organization_problem(session)
+    assert (found is None) if problem is None else (found is not None and problem in found)
+    assert token is None or token not in (found or "")
 
 
 def test_a_session_from_an_older_qa_keeps_its_scope(tmp_path: Path) -> None:
