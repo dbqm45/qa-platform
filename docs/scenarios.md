@@ -275,8 +275,12 @@ qa scenario draft PAY-125 --assist
 
 - Without `QA_QUALITY_URL`, nothing changes: `--assist` asks Anthropic.
 - With it, `qa` asks DI Quality (`GET /api/v1/model`) first. A gateway that
-  takes the suite's tokens gets a short-lived token DI Quality hands out; one
-  with its own key gets `QA_AI_GATEWAY_KEY`. An Anthropic-protocol gateway is
+  takes the suite's tokens gets a short-lived token DI Quality hands out, asked
+  for that organization alone; one with its own key gets `QA_AI_GATEWAY_KEY`,
+  but only when the key can be that organization's: `QA_AI_GATEWAY_KEY_ORGANIZATION`
+  names it, or the credential is of one organization (an upload token, or a
+  `qa login` whose token names one). A person in several organizations without
+  it gets a stop, never the key at another company's gateway. An Anthropic-protocol gateway is
   asked with the same SDK, an OpenAI-protocol one through chat completions
   with the same JSON shape (`response_format`). Neither gets
   `ANTHROPIC_API_KEY`.

@@ -457,6 +457,26 @@ def organization_problem(session: Session) -> str | None:
     return None
 
 
+def access_token_organizations(access_token: str) -> frozenset[str] | None:
+    """The organizations an access token from qa login names; None when it cannot be told.
+
+    Read, not verified (DI Quality verifies it): qa uses it only to decide not to send
+    something, never to send it somewhere.
+    """
+    try:
+        claim = _jwt_claims(access_token, "access token").get("organization")
+    except LoginError:
+        return None
+    if isinstance(claim, dict):
+        names = list(claim)
+    elif isinstance(claim, list):
+        names = claim
+    else:
+        return None
+    found = frozenset(n for n in names if isinstance(n, str) and ORGANIZATION_PATTERN.fullmatch(n))
+    return found or None
+
+
 def _quality_roles(claim: Any, organization: str) -> list[Any]:
     """``organization.<alias>.resource_access.di-quality.roles`` of an access token."""
     value = claim
