@@ -204,7 +204,7 @@ variables only, never in `qa.yaml`:
 |----------|---------|
 | `QA_QUALITY_URL` | Address of DI Quality, e.g. `https://quality.example.com`. `https://` only; `http://` is accepted for `localhost`, `127.0.0.1` and `::1`. No credentials, query or fragment. |
 | `QA_QUALITY_TOKEN` | For CI: an upload token of the project (`dqu_…`). An editor or admin of the organization creates it on the project's page in DI Quality, where it is shown once together with both lines. A secret: never printed, logged or stored. Without it, the run goes in the name of the person signed in with [`qa login`](#signing-in-to-the-suite). |
-| `QA_QUALITY_ORG` | Optional, with `qa login` only: the organization (its alias in the suite, e.g. `acme`) whose project gets the run, when the project id is in more than one of yours. |
+| `QA_QUALITY_ORG` | Optional, with `qa login` only: the organization (its alias in the suite, e.g. `acme`) whose project gets the run, when the project id is in more than one of yours. Not needed after [`qa login --organization`](#signing-in-to-the-suite); naming another organization than that sign-in's, the run is not sent. |
 | `QA_AI_GATEWAY_KEY` | Only for `--assist`, when the organization's model gateway takes its own key (`auth: app_key`) instead of the suite's tokens. A secret: sent only to that gateway, never printed or logged. |
 
 There are two ways to send a run:
@@ -215,7 +215,8 @@ There are two ways to send a run:
   stored). DI Quality takes it into the project whose id is `project.id` of
   `qa.yaml`, in an organization where you are an editor or admin of DI
   Quality; when that id is in several of your organizations, it answers
-  `HTTP 409` and `QA_QUALITY_ORG` names one (sent as the header
+  `HTTP 409`: sign in to one of them with `qa login --organization <alias>`
+  (or name it in `QA_QUALITY_ORG`, sent as the header
   `X-Quality-Organization`). A session from `qa` before 0.2.5 asked for no
   organizations: `qa login` again. Needs DI Quality 0.1.5.
 - **From CI, with an upload token**: set `QA_QUALITY_URL` and
@@ -260,7 +261,8 @@ uploaded again replaces the stored one (`HTTP 200`, "uploaded again
 
 **What is sent.** One `POST <QA_QUALITY_URL>/api/v1/executions` per execution
 with `authorization: Bearer <upload token or your access token>` (and
-`x-quality-organization: <QA_QUALITY_ORG>` when signed in and set) and a JSON
+`x-quality-organization: <QA_QUALITY_ORG>` when set and signed in to all your
+organizations) and a JSON
 body:
 
 | Field | From |
@@ -302,6 +304,7 @@ results are sent as before, without `started_by`.
 
 ```bash
 qa login --issuer https://id.example.com/realms/suite   # or set QA_SUITE_ISSUER
+qa login --organization acme   # for one organization only
 qa whoami    # who is signed in; checks the session with the identity service
 qa logout    # ends the session there and deletes it here
 ```
@@ -312,6 +315,15 @@ Waiting for the confirmation (the code is valid for 10 min)...
 Signed in as Ola Nowak at https://id.example.com/realms/suite.
 ```
 
+**One organization.** In several organizations of the suite you work in one at a
+time: `qa login --organization <alias>` asks for that one alone
+(`openid organization:<alias>`), and your runs, and the model of `--assist`, are
+its. `qa login --organization <other>` changes it; `qa login` without the option
+asks for all of them again. After the sign-in, and before each run is sent, `qa`
+checks that the token gives you a role in DI Quality there and names no other
+organization; if not, the sign-in is not kept (the previous one stays), or the
+run is not sent, with the reason on stderr.
+
 | Variable | Meaning |
 |----------|---------|
 | `QA_SUITE_ISSUER` | The suite's issuer, e.g. `https://id.example.com/realms/suite`. `https://` only; `http://` for `localhost`, `127.0.0.1` and `::1`. `qa login --issuer` overrides it. |
@@ -319,8 +331,8 @@ Signed in as Ola Nowak at https://id.example.com/realms/suite.
 | `QA_SUITE_SESSION_FILE` | Optional: where the session is kept. Default `$XDG_CONFIG_HOME/qa-platform/session.json` (`~/.config/...`). |
 
 **The session.** The file holds the issuer, the client id, your suite id
-(`sub`), your name, the scope asked for (`openid organization:*` since 0.2.5:
-your organizations and roles, which DI Quality needs) and the refresh token;
+(`sub`), your name, the scope asked for (`openid organization:*` since 0.2.5, or
+`openid organization:<alias>`: your organizations and roles, which DI Quality needs) and the refresh token;
 never an access token. Its directory is created `0700` and
 the file `0600`; a session file that other users can read is refused. The
 refresh token is never printed. Before a run's results are sent the session is

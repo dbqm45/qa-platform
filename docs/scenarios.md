@@ -269,8 +269,7 @@ DI Quality, with the credential it uploads runs with:
 
 ```bash
 export QA_QUALITY_URL=https://quality.example.com
-qa login                                # or QA_QUALITY_TOKEN=dqu_… in CI
-export QA_QUALITY_ORG=acme              # when you are an editor in several organizations
+qa login --organization acme            # or QA_QUALITY_TOKEN=dqu_… in CI
 qa scenario draft PAY-125 --assist
 ```
 
