@@ -1,5 +1,7 @@
 """The organization's model gateway, read through DI Quality (qa_execution.model_gateway, AN14)."""
 
+import base64
+import json
 from typing import Any
 
 import httpx
@@ -7,6 +9,7 @@ import pytest
 
 from qa_core.scenarios.assisting import AssistError
 from qa_execution.model_gateway import (
+    KEY_ORGANIZATION_VARIABLE,
     KEY_VARIABLE,
     GatewayLink,
     model_endpoint,
@@ -204,3 +207,72 @@ def test_a_suite_token_gateway_without_a_token_stops() -> None:
     answer = httpx.Response(200, json={"connection": connection()})
     with pytest.raises(AssistError, match="gave no token"):
         Quality(answer).ask()
+
+
+# --- M4: whose QA_AI_GATEWAY_KEY it is (di-identity docs/plan-model-wielu-firm.md) ---
+
+APP_KEY = {"connection": connection(auth="app_key", protocol="openai", default_model="gpt-x")}
+
+
+def person_access(organizations: object) -> str:
+    """A qa login access token whose ``organization`` claim is ``organizations`` (not signed)."""
+    part = base64.urlsafe_b64encode(json.dumps({"organization": organizations}).encode())
+    return f"e30.{part.rstrip(b'=').decode()}.sig"
+
+
+def person(access: str, organization: str | None = None) -> QualitySettings:
+    return as_person(QualitySettings(SETTINGS.endpoint, None, organization=organization), access)
+
+
+def ask_key(settings: QualitySettings, **env: str) -> GatewayLink | None:
+    return Quality(httpx.Response(200, json=APP_KEY)).ask(settings, {KEY_VARIABLE: KEY, **env})
+
+
+def test_m4_a_person_in_one_organization_sends_the_key() -> None:
+    claims: list[object] = [{"acme": {"resource_access": {}}}, ["acme"]]
+    for claim in claims:
+        link = ask_key(person(person_access(claim)))
+        assert link is not None and link.credential == KEY
+
+
+def test_m4_a_person_in_several_organizations_needs_the_key_organization() -> None:
+    both = person(person_access({"acme": {}, "globex": {}}), organization="acme")
+
+    with pytest.raises(AssistError) as refused:
+        ask_key(both)
+
+    assert f"set {KEY_ORGANIZATION_VARIABLE}=acme" in str(refused.value)
+    assert "acme, globex" in str(refused.value)
+    assert KEY not in str(refused.value)
+    link = ask_key(both, **{KEY_ORGANIZATION_VARIABLE: " acme "})
+    assert link is not None and link.credential == KEY
+
+
+def test_m4_a_key_of_another_organization_is_never_sent() -> None:
+    for settings in (SETTINGS, person(person_access(["acme"]))):
+        with pytest.raises(AssistError, match=f"{KEY_VARIABLE} is for the organization globex"):
+            ask_key(settings, **{KEY_ORGANIZATION_VARIABLE: "globex"})
+
+
+def test_m4_a_key_organization_that_is_not_an_alias_stops() -> None:
+    with pytest.raises(AssistError, match=f"{KEY_ORGANIZATION_VARIABLE} is not an organization"):
+        ask_key(SETTINGS, **{KEY_ORGANIZATION_VARIABLE: "Acme Corp"})
+
+
+def test_m4_a_sign_in_whose_organizations_cannot_be_read_counts_as_several() -> None:
+    for access in ("person-access", person_access("acme"), person_access({})):
+        with pytest.raises(AssistError, match=f"set {KEY_ORGANIZATION_VARIABLE}=acme"):
+            ask_key(person(access))
+
+
+def test_m4_an_upload_token_is_one_project_of_one_organization() -> None:
+    link = ask_key(SETTINGS)
+    assert link is not None and link.credential == KEY
+
+
+def test_m4_a_suite_token_gateway_ignores_the_key_organization() -> None:
+    link = Quality(granted()).ask(
+        person(person_access({"acme": {}, "globex": {}}), organization="acme"),
+        {KEY_VARIABLE: KEY, KEY_ORGANIZATION_VARIABLE: "globex"},
+    )
+    assert link is not None and link.credential == GATEWAY_TOKEN

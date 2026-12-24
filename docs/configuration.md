@@ -205,7 +205,8 @@ variables only, never in `qa.yaml`:
 | `QA_QUALITY_URL` | Address of DI Quality, e.g. `https://quality.example.com`. `https://` only; `http://` is accepted for `localhost`, `127.0.0.1` and `::1`. No credentials, query or fragment. |
 | `QA_QUALITY_TOKEN` | For CI: an upload token of the project (`dqu_…`). An editor or admin of the organization creates it on the project's page in DI Quality, where it is shown once together with both lines. A secret: never printed, logged or stored. Without it, the run goes in the name of the person signed in with [`qa login`](#signing-in-to-the-suite). |
 | `QA_QUALITY_ORG` | Optional, with `qa login` only: the organization (its alias in the suite, e.g. `acme`) whose project gets the run, when the project id is in more than one of yours. Not needed after [`qa login --organization`](#signing-in-to-the-suite); naming another organization than that sign-in's, the run is not sent. |
-| `QA_AI_GATEWAY_KEY` | Only for `--assist`, when the organization's model gateway takes its own key (`auth: app_key`) instead of the suite's tokens. A secret: sent only to that gateway, never printed or logged. |
+| `QA_AI_GATEWAY_KEY` | Only for `--assist`, when the organization's model gateway takes its own key (`auth: app_key`) instead of the suite's tokens. A secret: sent only to that gateway, never printed or logged, and only where it can belong: with an upload token, or a `qa login` whose token names one organization; a person in several organizations names the key's organization with `QA_AI_GATEWAY_KEY_ORGANIZATION`. |
+| `QA_AI_GATEWAY_KEY_ORGANIZATION` | Optional: the organization (alias) whose gateway `QA_AI_GATEWAY_KEY` is for. The key is then sent only to that organization's gateway; a run in another organization stops without sending it. |
 
 There are two ways to send a run:
 

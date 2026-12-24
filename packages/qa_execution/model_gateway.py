@@ -13,6 +13,12 @@ with (``QA_QUALITY_TOKEN``, or the person signed in with ``qa login`` and
   authenticates, its protocol (``anthropic`` or ``openai``) and its default
   model. For ``auth: suite_token`` DI Quality adds a short-lived suite token for
   the gateway; for ``auth: app_key`` the key is ``QA_AI_GATEWAY_KEY``.
+  The key is sent only where it can belong (decision M4 of dbqm45/di-identity
+  ``docs/plan-model-wielu-firm.md``): to the organization
+  ``QA_AI_GATEWAY_KEY_ORGANIZATION`` names; without it, only when the credential
+  is of one organization (an upload token, which is one project's, or a sign-in
+  whose token names one organization). A person in several organizations names
+  the key's organization, so one company's key never reaches another's gateway.
 - ``404``: the organization has no gateway; ``--assist`` asks Anthropic as before.
 - anything else (DI Quality or DI Identity unreachable, a refusal): ``--assist``
   stops. Not knowing the organization's choice never sends a story elsewhere.
@@ -37,9 +43,11 @@ from qa_execution.quality import (
     URL_VARIABLE,
     QualitySettings,
 )
+from qa_execution.suite_login import ORGANIZATION_PATTERN, access_token_organizations
 
 MODEL_PATH = "/api/v1/model"
 KEY_VARIABLE = "QA_AI_GATEWAY_KEY"
+KEY_ORGANIZATION_VARIABLE = "QA_AI_GATEWAY_KEY_ORGANIZATION"
 REQUEST_TIMEOUT_SECONDS = 15.0
 DETAIL_LIMIT = 200
 
@@ -110,10 +118,10 @@ def organization_model(
         body = response.json()
     except ValueError:
         body = None
-    return _link(body, env)
+    return _link(body, env, settings)
 
 
-def _link(body: Any, env: Mapping[str, str]) -> GatewayLink:
+def _link(body: Any, env: Mapping[str, str], settings: QualitySettings) -> GatewayLink:
     if not isinstance(body, dict) or not isinstance(body.get("connection"), dict):
         raise AssistError("DI Quality's answer about the organization's model has no connection")
     connection: dict[str, Any] = body["connection"]
@@ -146,6 +154,7 @@ def _link(body: Any, env: Mapping[str, str]) -> GatewayLink:
         if not isinstance(credential, str) or not credential:
             raise AssistError("DI Quality gave no token for the organization's gateway")
     else:
+        _check_key_organization(organization, env, settings)
         credential = env.get(KEY_VARIABLE, "").strip()
         if not credential:
             raise AssistError(
@@ -153,6 +162,39 @@ def _link(body: Any, env: Mapping[str, str]) -> GatewayLink:
                 f"set {KEY_VARIABLE}"
             )
     return GatewayLink(organization, base_url, protocol, model, auth, credential)
+
+
+def _check_key_organization(
+    organization: str, env: Mapping[str, str], settings: QualitySettings
+) -> None:
+    """AssistError unless ``QA_AI_GATEWAY_KEY`` may go to ``organization``'s gateway (M4)."""
+    named = env.get(KEY_ORGANIZATION_VARIABLE, "").strip()
+    if named:
+        if not ORGANIZATION_PATTERN.fullmatch(named):
+            raise AssistError(
+                f"{KEY_ORGANIZATION_VARIABLE} is not an organization's alias "
+                "(lower-case letters, digits and -)"
+            )
+        if named != organization:
+            raise AssistError(
+                f"{KEY_VARIABLE} is for the organization {named}, and this run is in "
+                f"{organization}: the key is not sent to another organization's gateway"
+            )
+        return
+    if not settings.person:
+        return
+    theirs = access_token_organizations(settings.token or "")
+    if theirs is not None and theirs == {organization}:
+        return
+    where = (
+        f"you are signed in to several organizations ({', '.join(sorted(theirs))})"
+        if theirs
+        else "qa cannot read which organizations your sign-in is for"
+    )
+    raise AssistError(
+        f"{where}, so it cannot tell whose {KEY_VARIABLE} is: if it is the key of "
+        f"{organization}'s gateway, set {KEY_ORGANIZATION_VARIABLE}={organization}"
+    )
 
 
 def _is_model(value: Any) -> bool:
