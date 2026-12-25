@@ -3,8 +3,7 @@
 An organization of the suite may name its own model gateway in DI Identity; then
 ``--assist`` asks that gateway and never Anthropic directly. ``qa`` holds no
 secret of the suite, so it asks DI Quality, with the credential it uploads runs
-with (``QA_QUALITY_TOKEN``, or the person signed in with ``qa login`` and
-``QA_QUALITY_ORG``):
+with (``QA_QUALITY_TOKEN``, or the person signed in with ``qa login``):
 
     GET <QA_QUALITY_URL>/api/v1/model
     authorization: Bearer <token>
@@ -39,7 +38,6 @@ from qa_core.redaction import MASK
 from qa_core.scenarios.assisting import AssistError
 from qa_execution.quality import (
     API_PATH,
-    ORGANIZATION_HEADER,
     URL_VARIABLE,
     QualitySettings,
 )
@@ -97,8 +95,6 @@ def organization_model(
             "no credential for DI Quality: sign in with qa login, or set QA_QUALITY_TOKEN"
         )
     headers = {"authorization": f"Bearer {token}", "accept": "application/json"}
-    if settings.person and settings.organization is not None:
-        headers[ORGANIZATION_HEADER] = settings.organization
     try:
         with httpx.Client(
             timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=False, transport=transport

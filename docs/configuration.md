@@ -204,7 +204,7 @@ variables only, never in `qa.yaml`:
 |----------|---------|
 | `QA_QUALITY_URL` | Address of DI Quality, e.g. `https://quality.example.com`. `https://` only; `http://` is accepted for `localhost`, `127.0.0.1` and `::1`. No credentials, query or fragment. |
 | `QA_QUALITY_TOKEN` | For CI: an upload token of the project (`dqu_…`). An editor or admin of the organization creates it on the project's page in DI Quality, where it is shown once together with both lines. A secret: never printed, logged or stored. Without it, the run goes in the name of the person signed in with [`qa login`](#signing-in-to-the-suite). |
-| `QA_QUALITY_ORG` | Optional, with `qa login` only: the organization (its alias in the suite, e.g. `acme`) whose project gets the run, when the project id is in more than one of yours. Not needed after [`qa login --organization`](#signing-in-to-the-suite); naming another organization than that sign-in's, the run is not sent. |
+| `QA_QUALITY_ORG` | Optional, with `qa login` only: the organization (its alias in the suite, e.g. `acme`) you must be signed in to. It works only with [`qa login --organization`](#signing-in-to-the-suite): naming another organization than that sign-in's, or set with a sign-in to all your organizations, the run is not sent. It is never sent to DI Quality. |
 | `QA_AI_GATEWAY_KEY` | Only for `--assist`, when the organization's model gateway takes its own key (`auth: app_key`) instead of the suite's tokens. A secret: sent only to that gateway, never printed or logged, and only where it can belong: with an upload token, or a `qa login` whose token names one organization; a person in several organizations names the key's organization with `QA_AI_GATEWAY_KEY_ORGANIZATION`. |
 | `QA_AI_GATEWAY_KEY_ORGANIZATION` | Optional: the organization (alias) whose gateway `QA_AI_GATEWAY_KEY` is for. The key is then sent only to that organization's gateway; a run in another organization stops without sending it. |
 
@@ -215,10 +215,10 @@ There are two ways to send a run:
   the session's fresh access token (refreshed before each upload, never
   stored). DI Quality takes it into the project whose id is `project.id` of
   `qa.yaml`, in an organization where you are an editor or admin of DI
-  Quality; when that id is in several of your organizations, it answers
-  `HTTP 409`: sign in to one of them with `qa login --organization <alias>`
-  (or name it in `QA_QUALITY_ORG`, sent as the header
-  `X-Quality-Organization`). A session from `qa` before 0.2.5 asked for no
+  Quality. A sign-in works in one organization (DI Quality 0.2.0): when you
+  are an editor or admin in several, DI Quality answers `HTTP 409` and you sign
+  in to one of them with `qa login --organization <alias>`. A session from
+  `qa` before 0.2.5 asked for no
   organizations: `qa login` again. Needs DI Quality 0.1.5.
 - **From CI, with an upload token**: set `QA_QUALITY_URL` and
   `QA_QUALITY_TOKEN` ([ci.md](ci.md)). The project in DI Quality is the token's:
@@ -226,7 +226,7 @@ There are two ways to send a run:
   run. Tokens last 30, 90 or 365 days; an expired or revoked one is refused with
   `HTTP 401` and a new one is made on the project's page. When the token is
   set, it is used even if someone is signed in, and `QA_QUALITY_ORG` is not
-  sent.
+  checked.
 
 With `QA_QUALITY_URL` set, `qa test` and `qa rerun` upload one run per executed
 specification; without it, nothing is uploaded and nothing is printed; a token
@@ -261,9 +261,7 @@ uploaded again replaces the stored one (`HTTP 200`, "uploaded again
 (replaced)"). A stored execution is uploaded without JUnit XML.
 
 **What is sent.** One `POST <QA_QUALITY_URL>/api/v1/executions` per execution
-with `authorization: Bearer <upload token or your access token>` (and
-`x-quality-organization: <QA_QUALITY_ORG>` when set and signed in to all your
-organizations) and a JSON
+with `authorization: Bearer <upload token or your access token>` and a JSON
 body:
 
 | Field | From |

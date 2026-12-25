@@ -387,7 +387,7 @@ def test_a_signed_in_person_uploads_without_a_token(
     assert PERSON_TOKEN not in result.output + result.stderr and "rt-1" not in result.stderr
 
 
-def test_the_organization_is_named_when_set(
+def test_qa_quality_org_without_a_sign_in_to_that_organization_is_not_sent(
     signed_in: FakeQuality, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("QA_QUALITY_ORG", "globex")
@@ -395,7 +395,18 @@ def test_the_organization_is_named_when_set(
     result = _qa("test", "-s", "health.feature")
 
     assert result.exit_code == 0, result.output
-    assert signed_in.senders == ["person"] and signed_in.organizations == ["globex"]
+    assert (
+        "not uploaded: QA_QUALITY_ORG works only with a sign-in to that one organization: "
+        "run qa login --organization globex"
+    ) in result.stderr
+    assert signed_in.senders == []
+
+
+def test_a_sign_in_to_all_organizations_names_none(signed_in: FakeQuality) -> None:
+    result = _qa("test", "-s", "health.feature")
+
+    assert result.exit_code == 0, result.output
+    assert signed_in.senders == ["person"] and signed_in.organizations == [None]
 
 
 def _sign_in_to(suite_identity: Any, organization: str, claim: Any) -> None:
