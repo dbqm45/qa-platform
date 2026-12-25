@@ -92,17 +92,17 @@ def test_a_suite_token_gateway() -> None:
     assert "x-quality-organization" not in sent.headers
 
 
-def test_a_person_names_the_organization() -> None:
+def test_a_person_names_no_organization() -> None:
     quality = Quality(granted())
     person = as_person(
-        QualitySettings(SETTINGS.endpoint, None, organization="acme"), "person-access"
+        QualitySettings(SETTINGS.endpoint, None, organization="acme"), "person-access", "acme"
     )
 
     quality.ask(person)
 
     (sent,) = quality.requests
     assert sent.headers["authorization"] == "Bearer person-access"
-    assert sent.headers["x-quality-organization"] == "acme"
+    assert "x-quality-organization" not in sent.headers, "the sign-in names it"
 
 
 def test_an_app_key_gateway_takes_the_key_from_the_environment() -> None:
@@ -220,8 +220,8 @@ def person_access(organizations: object) -> str:
     return f"e30.{part.rstrip(b'=').decode()}.sig"
 
 
-def person(access: str, organization: str | None = None) -> QualitySettings:
-    return as_person(QualitySettings(SETTINGS.endpoint, None, organization=organization), access)
+def person(access: str) -> QualitySettings:
+    return as_person(QualitySettings(SETTINGS.endpoint, None), access)
 
 
 def ask_key(settings: QualitySettings, **env: str) -> GatewayLink | None:
@@ -236,7 +236,7 @@ def test_m4_a_person_in_one_organization_sends_the_key() -> None:
 
 
 def test_m4_a_person_in_several_organizations_needs_the_key_organization() -> None:
-    both = person(person_access({"acme": {}, "globex": {}}), organization="acme")
+    both = person(person_access({"acme": {}, "globex": {}}))
 
     with pytest.raises(AssistError) as refused:
         ask_key(both)
@@ -272,7 +272,7 @@ def test_m4_an_upload_token_is_one_project_of_one_organization() -> None:
 
 def test_m4_a_suite_token_gateway_ignores_the_key_organization() -> None:
     link = Quality(granted()).ask(
-        person(person_access({"acme": {}, "globex": {}}), organization="acme"),
+        person(person_access({"acme": {}, "globex": {}})),
         {KEY_VARIABLE: KEY, KEY_ORGANIZATION_VARIABLE: "globex"},
     )
     assert link is not None and link.credential == GATEWAY_TOKEN

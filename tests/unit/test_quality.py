@@ -110,18 +110,20 @@ def test_without_a_token_the_person_signed_in_sends() -> None:
     assert "person-access" not in repr(person)
 
 
-def test_the_organization_goes_with_the_person() -> None:
+def test_the_organization_is_never_sent_in_a_header() -> None:
     env = {"QA_QUALITY_URL": "https://q.example.com", "QA_QUALITY_ORG": "globex"}
     settings = settings_from_env(env)
     assert settings is not None and settings.organization == "globex"
+    with pytest.raises(UploadError, match="run qa login --organization globex"):
+        quality.as_person(settings, "person-access")
 
     service = Service(201)
     quality.send_upload(
-        b"{}", quality.as_person(settings, "person-access"), transport=service.transport
+        b"{}", quality.as_person(settings, "person-access", "globex"), transport=service.transport
     )
     (request,) = service.requests
     assert request.headers["authorization"] == "Bearer person-access"
-    assert request.headers["x-quality-organization"] == "globex"
+    assert "x-quality-organization" not in request.headers
 
 
 def test_an_upload_token_sends_no_organization() -> None:

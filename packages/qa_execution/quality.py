@@ -9,9 +9,10 @@ for localhost) is set. Then one of two credentials:
 - without it, the person signed in with ``qa login``: the session's fresh access
   token, so the run is sent in their name (since 0.2.5). DI Quality finds the
   project by qa.yaml's ``project.id`` in an organization where the person is an
-  editor or admin. When the id is in several, ``qa login --organization``
-  signs in to one of them, or ``QA_QUALITY_ORG`` names it (header
-  ``X-Quality-Organization``, only for a sign-in to all of them).
+  editor or admin. A sign-in works in one organization (DI Quality 0.2.0): a
+  person who is an editor or admin in several signs in to one with
+  ``qa login --organization``. ``QA_QUALITY_ORG`` only checks that sign-in; no
+  header names the organization any more.
 
 One request per execution:
 
@@ -48,7 +49,6 @@ from qa_schemas.results import ExecutionReport
 URL_VARIABLE = "QA_QUALITY_URL"
 TOKEN_VARIABLE = "QA_QUALITY_TOKEN"
 ORGANIZATION_VARIABLE = "QA_QUALITY_ORG"
-ORGANIZATION_HEADER = "x-quality-organization"
 API_PATH = "/api/v1/executions"
 TOKEN_PATTERN = re.compile(r"^dqu_[A-Za-z0-9_-]{43}$")
 SIGN_IN_HINT = f"sign in with qa login, or set {TOKEN_VARIABLE}"
@@ -75,7 +75,7 @@ class QualitySettings:
     token: str | None = field(repr=False)
     """The upload token; None: the person signed in with qa login (``as_person()``)."""
     organization: str | None = None
-    """``QA_QUALITY_ORG``: which of the person's organizations holds the project."""
+    """``QA_QUALITY_ORG``: the organization the person must be signed in to with qa login."""
     person: bool = False
     """The token is a person's access token from qa login, not an upload token."""
 
@@ -85,12 +85,16 @@ def as_person(
 ) -> QualitySettings:
     """The settings that send runs in the name of the person signed in with qa login.
 
-    ``signed_in_to``: the one organization the access token is for; it need not be named again.
-    UploadError when ``QA_QUALITY_ORG`` names another.
+    ``signed_in_to``: the one organization the access token is for (``qa login --organization``).
+    UploadError when ``QA_QUALITY_ORG`` names another, or names one for a sign-in to all the
+    person's organizations: DI Quality no longer takes the organization from the request.
     """
     named = settings.organization
-    if signed_in_to is None:
-        return QualitySettings(settings.endpoint, access_token, named, person=True)
+    if named is not None and signed_in_to is None:
+        raise UploadError(
+            f"{ORGANIZATION_VARIABLE} works only with a sign-in to that one organization: "
+            f"run qa login --organization {named}"
+        )
     if named is not None and named != signed_in_to:
         raise UploadError(
             f"you are signed in to the organization {signed_in_to}, but {ORGANIZATION_VARIABLE} "
@@ -232,8 +236,6 @@ def send_upload(
         "authorization": f"Bearer {token}",
         "content-type": "application/json",
     }
-    if settings.person and settings.organization is not None:
-        headers[ORGANIZATION_HEADER] = settings.organization
     problem = ""
     with httpx.Client(
         timeout=REQUEST_TIMEOUT_SECONDS, follow_redirects=False, transport=transport
