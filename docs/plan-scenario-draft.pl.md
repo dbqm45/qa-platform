@@ -142,7 +142,10 @@ domyślnie czeka na drugi pełny przebieg z co najmniej 70%; zmiana domyślna b�
 63 z 90 (70%, równo na progu), 0 z 66 zmyślonych, kontrolne 12 z 12. Straty (SHOP-2 0 z 4, DECK-3 2 z 6) to przypadki
 z liczby prób i osób, które kryterium samo wymienia, a które zakaz „powtarzania działania” i „innego użytkownika”
 odcinał. Reguła zakazuje teraz tylko działań, osób i sytuacji, których kryterium nie wymienia; policzone próby i
-wymienione osoby mogą dać przypadek. Włączenie domyślnie czeka na pełny przebieg z tym brzmieniem.
+wymienione osoby mogą dać przypadek; przykłady w poleceniu nie pochodzą z zestawu. Pełny przebieg z tym brzmieniem
+(2026-12-26): 70 z 90 znalezionych (78%), 0 z 77 zmyślonych, kontrolne 12 z 12, 0 odrzuconych, 1,23 USD. Wszystkie
+progi przechodzą z zapasem 8 punktów. Włączenie domyślnie to osobna decyzja: z `--assist` kryteria historyjki idą do
+modelu poza `qa`, więc domyślne włączenie musi mówić, kiedy wolno je wysłać bez pytania.
 Ograniczenie oceny: werdykt jest przypisany do kryterium, rodzaju i cytatu, więc dwie propozycje z tym samym cytatem
 dostają ten sam werdykt (DECK-4 AC-2: zmyślona z pilota i trafna z pełnego przebiegu; zostaje trafna).
 
