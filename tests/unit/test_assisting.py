@@ -99,6 +99,26 @@ def test_bad_json_is_an_error_never_a_guess(answer: str, message: str) -> None:
         parse_proposals(answer)
 
 
+def test_the_rules_say_that_no_case_is_a_correct_answer() -> None:
+    system = assist_request(STORY, [AC1], REGISTRY).system
+
+    # evals/assist: control stories need an empty list, and the kinds of case
+    # the paid run proposed for them are named as not cases
+    assert "gets an empty list of proposals" in system
+    assert "a correct and common answer" in system
+    assert 'a "But" or "not" step it already states' in system
+    assert "the positive case again with other data" in system
+    assert "repeating the action, going back" in system
+    assert "which words of its criterion give its result" in system
+
+
+def test_an_empty_answer_holds_and_proposes_nothing() -> None:
+    checked = check_proposals(STORY, [AC1], proposals(), REGISTRY)
+
+    assert checked.accepted == ()
+    assert checked.rejected == ()
+
+
 def test_a_case_that_holds_becomes_a_scenario() -> None:
     checked = check_proposals(STORY, [AC1], proposals(case()), REGISTRY)
 

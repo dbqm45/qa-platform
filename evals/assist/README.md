@@ -41,7 +41,8 @@ criterion's words alone, never from the application:
   exactly 200 characters, the third failed sign-in);
 - **either** where both readings are fair (a value just over a limit);
 - only when the criterion gives the case's result, at most 3 per criterion, and never the criterion's own positive
-  case.
+  case: not a "But" or "not" step it already states, not the positive case with other data, not an action it does
+  not mention (repeating it, going back, signing out).
 
 Each case has the words of its criterion it comes from (`quote`, word for word) and one sentence of what it
 checks. The expected cases were written by hand from the criteria, not from a model's answers.
