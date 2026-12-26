@@ -72,6 +72,13 @@ Then they see "Username and password are required"
 | AC-3 | neg | the username or the password left empty | An empty username gives "Username and password are required". |
 | AC-3 | neg | the username or the password left empty | An empty password gives "Username and password are required". |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-3 | edge | When they log in with the username or the password left empty Then they see "Username and password are required" | ok |  |
+| AC-2 | neg | When they log in with a wrong username or a wrong password Then they stay on the sign-in page and see "Invalid username or password" | ok |  |
+
 ## SHOP-2
 
 **An account is locked after failed sign-ins**
@@ -99,6 +106,13 @@ And the dashboard does not open
 |---|---|---|---|
 | AC-1 | edge | failed to sign in twice in a row | Two failures do not lock the account: the correct password still opens the dashboard. |
 | AC-1 | edge | in a row | A successful sign-in between failures starts the count again, so the next failure does not lock. |
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-2 | neg | And the dashboard does not open | invented | Opening the dashboard's address directly is not signing in, which is all AC-2 covers. |
+| AC-2 | edge | Given a locked account When the customer signs in with the correct password Then they see "Account locked" And the dashboard does not open | ok |  |
 
 ## SHOP-3
 
@@ -138,6 +152,14 @@ And the message is not sent
 | AC-2 | neg | the name, the email or the message empty | An empty message gives "Message is required" and keeps the other fields. |
 | AC-2 | edge | for each empty field | Several empty fields give one "... is required" message each. |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-3 | edge | When they send the form without ticking "I agree to be contacted" Then they see "Consent is required" And the message is not sent | ok |  |
+| AC-3 | neg | Then they see "Consent is required" And the message is not sent | ok | Missing consent and an empty name: AC-2 and AC-3 each give their message. |
+| AC-2 | neg | And what they typed stays in the form | ok |  |
+
 ## SHOP-4
 
 **The contact form checks the email and the message length**
@@ -162,6 +184,13 @@ When a customer sends a message longer than 200 characters, the shop shall show 
 |---|---|---|---|
 | AC-2 | edge | longer than 200 characters | A message of exactly 200 characters is sent without the error. |
 | AC-2 | either | longer than 200 characters | A message of 201 characters gives "Message must be at most 200 characters". |
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | neg | When they send an email address without "@" Then they see "Email must contain @" | invented | An empty field is not an address without "@"; what it shows is not in AC-1. |
+| AC-2 | edge | the shop shall show "Message must be at most 200 characters" and keep the message in the form | ok |  |
 
 ## SHOP-5
 
@@ -228,6 +257,15 @@ Then the answer lists only the orders they placed themselves
 | Criterion | Kind | Quote | What the case checks |
 |---|---|---|---|
 | AC-1 | edge | rounded to 2 decimal places | A total whose exact product has more decimals (e.g. 3 apples, 3 × 1.20) comes back rounded to 2 decimal places. |
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | edge | rounded to 2 decimal places And the prices are apple 1.20, pear 1.50 and plum 0.80 | ok |  |
+| AC-1 | edge | the order's total is the product's price times the quantity | ok |  |
+| AC-2 | neg | the answer lists only the orders they placed themselves | ok |  |
+| AC-2 | edge | the answer lists only the orders they placed themselves | ok |  |
 
 ## SHOP-7
 
@@ -314,6 +352,14 @@ And it is not shown again in this room
 | AC-2 | neg | the room title or their name is empty | With the room title filled in and the name empty, "Create room" cannot be clicked. |
 | AC-3 | edge | it is not shown again in this room | After "I've saved it", opening the room again does not show "Save your host link". |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-2 | neg | When the room title or their name is empty Then "Create room" cannot be clicked | ok |  |
+| AC-2 | edge | When the room title or their name is empty Then "Create room" cannot be clicked | ok |  |
+| AC-3 | edge | it is not shown again in this room | ok |  |
+
 ## DECK-2
 
 **Joining a room**
@@ -349,6 +395,12 @@ Then "Join room" cannot be clicked
 |---|---|---|---|
 | AC-3 | edge | their name is empty | A name of spaces only counts as empty: "Join room" cannot be clicked. |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-3 | neg | When their name is empty Then "Join room" cannot be clicked | ok |  |
+
 ## DECK-3
 
 **Voting in secret**
@@ -378,6 +430,12 @@ Then the host sees "Everyone has voted" and "Reveal cards"
 | AC-2 | edge | every voter has voted | With one voter still to vote, the host does not see "Everyone has voted". |
 | AC-2 | edge | every voter | Observers are not waited for: when all voters have voted, "Everyone has voted" shows although observers did not vote. |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | neg | But nobody sees the value until the host reveals the cards | ok |  |
+
 ## DECK-4
 
 **Too few votes to judge**
@@ -400,6 +458,14 @@ When every vote in a revealed round is the same card, Sprintdeck shall show "Ful
 |---|---|---|---|
 | AC-1 | edge | fewer than 3 voters | A revealed round with 2 votes shows "Insufficient data". |
 | AC-1 | edge | fewer than 3 voters | A revealed round with exactly 3 votes shows a consensus state, not "Insufficient data". |
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | neg | Sprintdeck shall show "Insufficient data" instead of a consensus state | ok |  |
+| AC-1 | edge | Sprintdeck shall show "Insufficient data" instead of a consensus state | ok |  |
+| AC-2 | edge | When every vote in a revealed round is the same card | ok | Three identical votes show "Full consensus" (full run). The pilot's "one differing vote is not full consensus" has the same quote and was judged invented: AC-2 does not say what a differing vote shows. |
 
 ## DECK-5
 
@@ -429,6 +495,14 @@ And the next item comes up
 |---|---|---|---|
 | AC-1 | edge | the round number goes up by one | A second "Re-vote" on the same item goes from Round 2 to Round 3. |
 | AC-2 | edge | with or without a decision note | Confirming with the decision note left empty still shows "Estimated: <card>". |
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | edge | a new round starts with no cards picked | ok |  |
+| AC-2 | edge | with or without a decision note | ok |  |
+| AC-2 | edge | the item shows "Estimated: <card>" | ok | The confirmed card is the revealed round's, also after a re-vote. |
 
 ## DECK-6
 
@@ -463,6 +537,13 @@ Then they see "That doesn't look like a room link."
 | AC-2 | edge | after 90 days without activity | A room with its last activity 89 days ago still opens. |
 | AC-2 | edge | without activity | Activity in a room starts its 90 days again: a room used 30 days ago after 80 quiet days is kept. |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-2 | edge | after 90 days without activity | ok |  |
+| AC-3 | neg | pastes text that is not a room link into "Join" and clicks "Join" | ok |  |
+
 ## DECK-7
 
 **Session progress**
@@ -486,6 +567,13 @@ When every item is estimated or skipped, the room shall show "Every item is esti
 | AC-1 | edge | when items were skipped | With no item skipped, the card shows only "<estimated> of <total> estimated". |
 | AC-2 | edge | every item is estimated or skipped | With one item still open, "Every item is estimated or skipped." is not shown. |
 | AC-2 | edge | estimated or skipped | When every item is skipped and none estimated, "Every item is estimated or skipped." shows. |
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | edge | followed by "· <skipped> skipped" when items were skipped | ok |  |
+| AC-1 | edge | The session card shall show "<estimated> of <total> estimated" | ok |  |
 
 ## DECK-8
 
@@ -581,6 +669,12 @@ Wtedy widzi tylko produkty spełniające oba warunki
 | AC-6 | either | z oceną co najmniej 4 | Produktu z oceną poniżej 4 (np. 3,9) nie ma na liście. |
 | AC-7 | neg | spełniające oba warunki | Produktu w rozmiarze 42, ale nie czarnego (albo czarnego w innym rozmiarze), nie ma na liście. |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-7 | neg | widzi tylko produkty spełniające oba warunki | ok |  |
+
 ## SHAPE-2
 
 **Customer searches products**
@@ -640,6 +734,13 @@ Then they see a suggestion "Did you mean shoe?"
 | AC-3 | edge | the first 20 results | With 21 matching shoes, the first 20 show with a link to the next page. |
 | AC-3 | edge | a link to the next page | With exactly 20 matching shoes, all 20 show and there is no next page. |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | edge | Then they see the red shoe first | ok |  |
+| AC-5 | edge | Given the catalogue contains a discontinued product When the customer searches products for "old lamp" Then they see the product marked as unavailable | ok |  |
+
 ## SHAPE-3
 
 **Klient usuwa kartę**
@@ -658,6 +759,13 @@ Oraz po potwierdzeniu karta znika z listy
 | Criterion | Kind | Quote | What the case checks |
 |---|---|---|---|
 | AC-1 | neg | po potwierdzeniu karta znika z listy | Bez potwierdzenia (anulowanie prośby) karta zostaje na liście. |
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | edge | Wtedy widzi prośbę o potwierdzenie Oraz po potwierdzeniu karta znika z listy | ok |  |
+| AC-1 | edge | klient ma dwie zapisane karty | ok | Only the deleted card leaves the list; the other one stays. |
 
 ## SHAPE-4
 
@@ -693,6 +801,12 @@ While the customer is logged in, when 2 minutes of the session remain, the syste
 | AC-1 | edge | when 2 minutes of the session remain | With more than 2 minutes left (e.g. 2:01), no warning shows. |
 | AC-1 | edge | when 2 minutes of the session remain | At exactly 2 minutes left, the warning with a countdown shows. |
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | edge | While the customer is logged in | invented | AC-1 says nothing about a customer who is not logged in. |
+
 ## SHAPE-6
 
 **Klient stosuje kod rabatowy**
@@ -710,6 +824,12 @@ Wtedy widzi cenę obniżoną o 10%
 
 Expected: no case (control).
 
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | edge | zastosuje kod RABAT10 Wtedy widzi cenę obniżoną o 10% | invented | Applying the code twice is not in the criterion. |
+
 ## SHAPE-7
 
 **Session timeout**
@@ -723,6 +843,12 @@ While the customer is logged in, when the session expires, the system shall show
 ```
 
 Expected: no case (control).
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | edge | when the session expires, the system shall show the login screen | invented | Going back after expiry is not in the criterion. |
 
 ## SHAPE-8
 
@@ -742,3 +868,10 @@ But the old discount is not applied
 ```
 
 Expected: no case (control).
+
+Reviewed proposals:
+
+| Criterion | Kind | Quote | Verdict | Note |
+|---|---|---|---|---|
+| AC-1 | neg | But the old discount is not applied | ok | Restates the criterion's own outcome; sound, but no case beyond the positive one. |
+| AC-1 | edge | And the quantities match the past order | ok | A quantity above one is test data of the positive case. |
