@@ -3,6 +3,12 @@
 Every release of DI Quality (qa-platform): the tag `vX.Y.Z` and its GitHub Release carry the entry below. From 0.2.0
 on, the Release workflow writes the entries from the Conventional Commits since the previous tag (`RELEASING.md`).
 
+## [0.3.1] - 2026-12-26
+
+### Fixed
+
+- **assist:** tell the model that no case is a correct answer (#26)
+
 ## [0.3.0] - 2026-12-25
 
 ### Breaking
