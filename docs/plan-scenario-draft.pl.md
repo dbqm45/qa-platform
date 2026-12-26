@@ -135,7 +135,10 @@ z 142 zachowanych, poniżej 10%), reszta trafna. Nie przeszedł próg kontrolnyc
 i nie jest włączane domyślnie. Polecenie dla modelu mówi teraz wprost, że pusta lista jest dobrą odpowiedzią, i
 wymienia to, co model proponował w kontrolnych, jako nie-przypadki: krok „But”/„not”, który kryterium już ma,
 pozytywny przypadek z innymi danymi i działanie, o którym kryterium nie mówi (powtórzenie, powrót, wylogowanie).
-Następny krok: powtórzyć same kontrolne (`--only`), potem cały zestaw.
+Z tym poleceniem (2026-12-26): kontrolne czyste 12 z 12 (osobno i w pełnym przebiegu), pełny przebieg 66 z 90
+znalezionych (73%), 0 z 70 zmyślonych, 0 odrzuconych, 1,19 USD. Wszystkie progi przechodzą, ale „znalezione” spadło
+z 88% i jest tylko 3 punkty nad progiem, w granicach rozrzutu między przebiegami (10–14 punktów). Dlatego włączenie
+domyślnie czeka na drugi pełny przebieg z co najmniej 70%; zmiana domyślna będzie osobnym PR.
 Ograniczenie oceny: werdykt jest przypisany do kryterium, rodzaju i cytatu, więc dwie propozycje z tym samym cytatem
 dostają ten sam werdykt (DECK-4 AC-2: zmyślona z pilota i trafna z pełnego przebiegu; zostaje trafna).
 
