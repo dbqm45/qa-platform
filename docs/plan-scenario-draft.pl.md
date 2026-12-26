@@ -125,9 +125,17 @@ kontrolnych bez powodu do przypadku negatywnego, oraz 45 oczekiwanych przypadkó
 LLM: propozycja trafia, gdy ma kryterium i rodzaj oczekiwanego przypadku, a ich cytaty się pokrywają; reszta czeka na
 ocenę człowieka (`reviewed`: trafna albo zmyślona). Progi włączenia domyślnie: co najmniej 70% oczekiwanych
 znalezionych, co najwyżej 10% zmyślonych, 5 z 6 kontrolnych czystych, co najwyżej 20% odrzuconych, żadnej odmowy.
-Wyrocznia (`--fake gold`) przechodzi, pusta odpowiedź (`--fake empty`) nie; obie są w testach. Płatny przebieg
-(`--paid`, szacunkowo 2–8 USD za 24 × 2 na `claude-opus-5-5`) jeszcze się nie odbył, więc `--assist` działa tylko na
-żądanie i nie jest włączane domyślnie.
+Wyrocznia (`--fake gold`) przechodzi, pusta odpowiedź (`--fake empty`) nie; obie są w testach.
+
+Płatny przebieg odbył się 2026-12-26 na `claude-opus-5-5` (pilot 3 historyjek, potem 24 × 2, razem 1,80 USD, średnio
+11,5 s na odpowiedź). Pełny: 79 z 90 oczekiwanych znalezionych (88%), żadnej odmowy, ucięcia ani odrzucenia, 54%
+kroków ze słownika. 44 propozycje spoza oczekiwanych mają ocenę (38 wpisów `reviewed`): 5 zmyślonych (najwyżej 10
+z 142 zachowanych, poniżej 10%), reszta trafna. Nie przeszedł próg kontrolnych: czyste 7 z 12 przebiegów (58%, próg
+83%); SHAPE-7 i SHAPE-8 dały propozycje w obu przebiegach, SHAPE-6 w jednym. Dlatego `--assist` zostaje na żądanie
+i nie jest włączane domyślnie. Następny krok: mocniej powiedzieć w poleceniu dla modelu, że pusta lista jest dobrą
+odpowiedzią, gdy kryterium nie daje powodu do przypadku, i powtórzyć same kontrolne (`--only`), potem cały zestaw.
+Ograniczenie oceny: werdykt jest przypisany do kryterium, rodzaju i cytatu, więc dwie propozycje z tym samym cytatem
+dostają ten sam werdykt (DECK-4 AC-2: zmyślona z pilota i trafna z pełnego przebiegu; zostaje trafna).
 
 ## 9. Testy
 

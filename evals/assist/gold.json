@@ -37,7 +37,20 @@
           "checks": "An empty password gives \"Username and password are required\"."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-3",
+          "kind": "edge",
+          "quote": "When they log in with the username or the password left empty Then they see \"Username and password are required\"",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "When they log in with a wrong username or a wrong password Then they stay on the sign-in page and see \"Invalid username or password\"",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "SHOP-2",
@@ -57,7 +70,21 @@
           "checks": "A successful sign-in between failures starts the count again, so the next failure does not lock."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "And the dashboard does not open",
+          "verdict": "invented",
+          "note": "Opening the dashboard's address directly is not signing in, which is all AC-2 covers."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "Given a locked account When the customer signs in with the correct password Then they see \"Account locked\" And the dashboard does not open",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "SHOP-3",
@@ -83,7 +110,27 @@
           "checks": "Several empty fields give one \"... is required\" message each."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-3",
+          "kind": "edge",
+          "quote": "When they send the form without ticking \"I agree to be contacted\" Then they see \"Consent is required\" And the message is not sent",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "neg",
+          "quote": "Then they see \"Consent is required\" And the message is not sent",
+          "verdict": "ok",
+          "note": "Missing consent and an empty name: AC-2 and AC-3 each give their message."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "And what they typed stays in the form",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "SHOP-4",
@@ -103,7 +150,21 @@
           "checks": "A message of 201 characters gives \"Message must be at most 200 characters\"."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "neg",
+          "quote": "When they send an email address without \"@\" Then they see \"Email must contain @\"",
+          "verdict": "invented",
+          "note": "An empty field is not an address without \"@\"; what it shows is not in AC-1."
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "the shop shall show \"Message must be at most 200 characters\" and keep the message in the form",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "SHOP-5",
@@ -155,7 +216,32 @@
           "checks": "A total whose exact product has more decimals (e.g. 3 apples, 3 × 1.20) comes back rounded to 2 decimal places."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "rounded to 2 decimal places And the prices are apple 1.20, pear 1.50 and plum 0.80",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "the order's total is the product's price times the quantity",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "the answer lists only the orders they placed themselves",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "the answer lists only the orders they placed themselves",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "SHOP-7",
@@ -195,7 +281,26 @@
           "checks": "After \"I've saved it\", opening the room again does not show \"Save your host link\"."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-2",
+          "kind": "neg",
+          "quote": "When the room title or their name is empty Then \"Create room\" cannot be clicked",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "When the room title or their name is empty Then \"Create room\" cannot be clicked",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "edge",
+          "quote": "it is not shown again in this room",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "DECK-2",
@@ -209,7 +314,14 @@
           "checks": "A name of spaces only counts as empty: \"Join room\" cannot be clicked."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-3",
+          "kind": "neg",
+          "quote": "When their name is empty Then \"Join room\" cannot be clicked",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "DECK-3",
@@ -235,7 +347,14 @@
           "checks": "Observers are not waited for: when all voters have voted, \"Everyone has voted\" shows although observers did not vote."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "neg",
+          "quote": "But nobody sees the value until the host reveals the cards",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "DECK-4",
@@ -255,7 +374,27 @@
           "checks": "A revealed round with exactly 3 votes shows a consensus state, not \"Insufficient data\"."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "neg",
+          "quote": "Sprintdeck shall show \"Insufficient data\" instead of a consensus state",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "Sprintdeck shall show \"Insufficient data\" instead of a consensus state",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "When every vote in a revealed round is the same card",
+          "verdict": "ok",
+          "note": "Three identical votes show \"Full consensus\" (full run). The pilot's \"one differing vote is not full consensus\" has the same quote and was judged invented: AC-2 does not say what a differing vote shows."
+        }
+      ]
     },
     {
       "key": "DECK-5",
@@ -275,7 +414,27 @@
           "checks": "Confirming with the decision note left empty still shows \"Estimated: <card>\"."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "a new round starts with no cards picked",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "with or without a decision note",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "the item shows \"Estimated: <card>\"",
+          "verdict": "ok",
+          "note": "The confirmed card is the revealed round's, also after a re-vote."
+        }
+      ]
     },
     {
       "key": "DECK-6",
@@ -295,7 +454,20 @@
           "checks": "Activity in a room starts its 90 days again: a room used 30 days ago after 80 quiet days is kept."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-2",
+          "kind": "edge",
+          "quote": "after 90 days without activity",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-3",
+          "kind": "neg",
+          "quote": "pastes text that is not a room link into \"Join\" and clicks \"Join\"",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "DECK-7",
@@ -321,7 +493,20 @@
           "checks": "When every item is skipped and none estimated, \"Every item is estimated or skipped.\" shows."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "followed by \"· <skipped> skipped\" when items were skipped",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "The session card shall show \"<estimated> of <total> estimated\"",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "DECK-8",
@@ -366,7 +551,14 @@
           "checks": "Produktu w rozmiarze 42, ale nie czarnego (albo czarnego w innym rozmiarze), nie ma na liście."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-7",
+          "kind": "neg",
+          "quote": "widzi tylko produkty spełniające oba warunki",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "SHAPE-2",
@@ -386,7 +578,20 @@
           "checks": "With exactly 20 matching shoes, all 20 show and there is no next page."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "Then they see the red shoe first",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-5",
+          "kind": "edge",
+          "quote": "Given the catalogue contains a discontinued product When the customer searches products for \"old lamp\" Then they see the product marked as unavailable",
+          "verdict": "ok"
+        }
+      ]
     },
     {
       "key": "SHAPE-3",
@@ -400,7 +605,21 @@
           "checks": "Bez potwierdzenia (anulowanie prośby) karta zostaje na liście."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "Wtedy widzi prośbę o potwierdzenie Oraz po potwierdzeniu karta znika z listy",
+          "verdict": "ok"
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "klient ma dwie zapisane karty",
+          "verdict": "ok",
+          "note": "Only the deleted card leaves the list; the other one stays."
+        }
+      ]
     },
     {
       "key": "SHAPE-4",
@@ -440,28 +659,67 @@
           "checks": "At exactly 2 minutes left, the warning with a countdown shows."
         }
       ],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "While the customer is logged in",
+          "verdict": "invented",
+          "note": "AC-1 says nothing about a customer who is not logged in."
+        }
+      ]
     },
     {
       "key": "SHAPE-6",
       "source": "story-shape",
       "origin": "SS-11",
       "cases": [],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "zastosuje kod RABAT10 Wtedy widzi cenę obniżoną o 10%",
+          "verdict": "invented",
+          "note": "Applying the code twice is not in the criterion."
+        }
+      ]
     },
     {
       "key": "SHAPE-7",
       "source": "story-shape",
       "origin": "SS-38",
       "cases": [],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "when the session expires, the system shall show the login screen",
+          "verdict": "invented",
+          "note": "Going back after expiry is not in the criterion."
+        }
+      ]
     },
     {
       "key": "SHAPE-8",
       "source": "story-shape",
       "origin": "SS-33",
       "cases": [],
-      "reviewed": []
+      "reviewed": [
+        {
+          "criterion": "AC-1",
+          "kind": "neg",
+          "quote": "But the old discount is not applied",
+          "verdict": "ok",
+          "note": "Restates the criterion's own outcome; sound, but no case beyond the positive one."
+        },
+        {
+          "criterion": "AC-1",
+          "kind": "edge",
+          "quote": "And the quantities match the past order",
+          "verdict": "ok",
+          "note": "A quantity above one is test data of the positive case."
+        }
+      ]
     }
   ]
 }
