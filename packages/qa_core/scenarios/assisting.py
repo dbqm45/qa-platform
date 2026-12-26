@@ -60,8 +60,12 @@ cases:
 step belongs to its positive case;
    - the positive case again with other data (another quantity, item or product), unless \
 the criterion names that value as a limit;
-   - an action or a situation the criterion does not mention, such as repeating the action, \
-going back, reloading, signing out or another user, whose result you would have to guess.
+   - an action, a person or a situation the criterion does not mention, such as going back, \
+reloading, signing out or repeating an action the criterion does not count, whose result you \
+would have to guess. What the criterion does name is fair ground: when it counts attempts \
+("after the second reminder", "at most 5 tries") or names who takes part (owners and \
+guests), the \
+counts and the people it names may give cases.
 4. Before you answer, ask of each case which words of its criterion give its result. If no \
 words do, leave the case out.
 5. "quote" is the part of the criterion the case comes from, copied word for word from its \

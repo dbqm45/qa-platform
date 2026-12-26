@@ -108,7 +108,10 @@ def test_the_rules_say_that_no_case_is_a_correct_answer() -> None:
     assert "a correct and common answer" in system
     assert 'a "But" or "not" step it already states' in system
     assert "the positive case again with other data" in system
-    assert "repeating the action, going back" in system
+    assert "going back" in system
+    # what the criterion names stays fair ground: counted attempts and the people it names
+    assert "What the criterion does name is fair ground" in system
+    assert "the counts and the people it names may give cases" in system
     assert "which words of its criterion give its result" in system
 
 

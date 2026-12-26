@@ -138,7 +138,11 @@ pozytywny przypadek z innymi danymi i działanie, o którym kryterium nie mówi 
 Z tym poleceniem (2026-12-26): kontrolne czyste 12 z 12 (osobno i w pełnym przebiegu), pełny przebieg 66 z 90
 znalezionych (73%), 0 z 70 zmyślonych, 0 odrzuconych, 1,19 USD. Wszystkie progi przechodzą, ale „znalezione” spadło
 z 88% i jest tylko 3 punkty nad progiem, w granicach rozrzutu między przebiegami (10–14 punktów). Dlatego włączenie
-domyślnie czeka na drugi pełny przebieg z co najmniej 70%; zmiana domyślna będzie osobnym PR.
+domyślnie czeka na drugi pełny przebieg z co najmniej 70%; zmiana domyślna będzie osobnym PR. Drugi przebieg dał
+63 z 90 (70%, równo na progu), 0 z 66 zmyślonych, kontrolne 12 z 12. Straty (SHOP-2 0 z 4, DECK-3 2 z 6) to przypadki
+z liczby prób i osób, które kryterium samo wymienia, a które zakaz „powtarzania działania” i „innego użytkownika”
+odcinał. Reguła zakazuje teraz tylko działań, osób i sytuacji, których kryterium nie wymienia; policzone próby i
+wymienione osoby mogą dać przypadek. Włączenie domyślnie czeka na pełny przebieg z tym brzmieniem.
 Ograniczenie oceny: werdykt jest przypisany do kryterium, rodzaju i cytatu, więc dwie propozycje z tym samym cytatem
 dostają ten sam werdykt (DECK-4 AC-2: zmyślona z pilota i trafna z pełnego przebiegu; zostaje trafna).
 
