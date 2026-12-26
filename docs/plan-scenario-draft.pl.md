@@ -132,8 +132,13 @@ Płatny przebieg odbył się 2026-12-26 na `claude-opus-5-5` (pilot 3 historyjek
 kroków ze słownika. 44 propozycje spoza oczekiwanych mają ocenę (38 wpisów `reviewed`): 5 zmyślonych (najwyżej 10
 z 142 zachowanych, poniżej 10%), reszta trafna. Nie przeszedł próg kontrolnych: czyste 7 z 12 przebiegów (58%, próg
 83%); SHAPE-7 i SHAPE-8 dały propozycje w obu przebiegach, SHAPE-6 w jednym. Dlatego `--assist` zostaje na żądanie
-i nie jest włączane domyślnie. Następny krok: mocniej powiedzieć w poleceniu dla modelu, że pusta lista jest dobrą
-odpowiedzią, gdy kryterium nie daje powodu do przypadku, i powtórzyć same kontrolne (`--only`), potem cały zestaw.
+i nie jest włączane domyślnie. Polecenie dla modelu mówi teraz wprost, że pusta lista jest dobrą odpowiedzią, i
+wymienia to, co model proponował w kontrolnych, jako nie-przypadki: krok „But”/„not”, który kryterium już ma,
+pozytywny przypadek z innymi danymi i działanie, o którym kryterium nie mówi (powtórzenie, powrót, wylogowanie).
+Z tym poleceniem (2026-12-26): kontrolne czyste 12 z 12 (osobno i w pełnym przebiegu), pełny przebieg 66 z 90
+znalezionych (73%), 0 z 70 zmyślonych, 0 odrzuconych, 1,19 USD. Wszystkie progi przechodzą, ale „znalezione” spadło
+z 88% i jest tylko 3 punkty nad progiem, w granicach rozrzutu między przebiegami (10–14 punktów). Dlatego włączenie
+domyślnie czeka na drugi pełny przebieg z co najmniej 70%; zmiana domyślna będzie osobnym PR.
 Ograniczenie oceny: werdykt jest przypisany do kryterium, rodzaju i cytatu, więc dwie propozycje z tym samym cytatem
 dostają ten sam werdykt (DECK-4 AC-2: zmyślona z pilota i trafna z pełnego przebiegu; zostaje trafna).
 
