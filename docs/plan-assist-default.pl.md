@@ -2,8 +2,8 @@
 
 Stan: przyjęty 2026-12-27 (decyzje w §6); kroki 1 i 2 zrobione (qa 0.3.3), krok 3 czeka.
 Poprzedza go ocena na zestawie wzorcowym ([`plan-scenario-draft.pl.md`](plan-scenario-draft.pl.md), §8): z qa 0.3.2
-znalezione 78%, zmyślone 0, kontrolne czyste 12 z 12. Progi jakości przechodzą, więc zostaje pytanie, kiedy `qa scenario draft` może wysłać kryteria
-historyjki do modelu bez `--assist`.
+znalezione 78%, zmyślone 0, kontrolne czyste 12 z 12. Progi jakości przechodzą, więc zostaje pytanie, kiedy
+`qa scenario draft` może wysłać kryteria historyjki do modelu bez `--assist`.
 
 ## 1. Cel
 
