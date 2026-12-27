@@ -1,6 +1,6 @@
 # Plan: `--assist` domyślnie przy bramce modeli organizacji
 
-Stan: projekt do decyzji (2026-12-27). Poprzedza go ocena na zestawie wzorcowym
+Stan: przyjęty 2026-12-27 (decyzje w §6). Poprzedza go ocena na zestawie wzorcowym
 ([`plan-scenario-draft.pl.md`](plan-scenario-draft.pl.md), §8): z qa 0.3.2 znalezione 78%, zmyślone 0, kontrolne
 czyste 12 z 12. Progi jakości przechodzą, więc zostaje pytanie, kiedy `qa scenario draft` może wysłać kryteria
 historyjki do modelu bez `--assist`.
@@ -26,7 +26,7 @@ negatywnych i brzegowych bez dopisywania `--assist`. Bez bramki wszystko działa
 - Zestaw wzorcowy mierzył `claude-opus-5-5` przez API Anthropic; bramka może podawać inny model.
 - Akcja GitHub (`action.yml`) nie rysuje szkiców, więc CI tej zmiany nie dotyczy.
 
-## 3. Proponowane decyzje
+## 3. Decyzje
 
 - **A1. Domyślnie tylko przy bramce.** Propozycje bez `--assist` tylko wtedy, gdy DI Quality odpowiada `200`
   (organizacja ma bramkę). Administrator organizacji już zdecydował, dokąd idą dane jej historyjek, tak samo jak dla
@@ -69,9 +69,8 @@ negatywnych i brzegowych bez dopisywania `--assist`. Bez bramki wszystko działa
 - Domyślne propozycje bez bramki organizacji.
 - Propozycje w CI i w akcji GitHub.
 
-## 6. Do decyzji
+## 6. Decyzje (przyjęte 2026-12-27)
 
-1. A3: czy `--yes` ma wyłączać tryb domyślny (proponuję tak).
-2. A4: czy wystarczy `--no-assist` i `project.assist` w `qa.yaml`, bez przełącznika organizacji (proponuję tak).
-3. Krok 3: czy ocena przez bramkę jest potrzebna przed pierwszym pilotem (proponuję po kroku 1, gdy pierwsza
-   organizacja poda bramkę z innym modelem niż Claude).
+1. A3: `--yes` wyłącza tryb domyślny.
+2. A4: wystarczą `--no-assist` i `project.assist` w `qa.yaml`, bez przełącznika organizacji.
+3. Krok 3 czeka, aż pierwsza organizacja poda bramkę z innym modelem niż Claude.
