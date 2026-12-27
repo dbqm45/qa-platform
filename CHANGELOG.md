@@ -3,6 +3,12 @@
 Every release of DI Quality (qa-platform): the tag `vX.Y.Z` and its GitHub Release carry the entry below. From 0.2.0
 on, the Release workflow writes the entries from the Conventional Commits since the previous tag (`RELEASING.md`).
 
+## [0.3.3] - 2026-12-27
+
+### Added
+
+- **assist:** ask the organization's gateway by default in new drafts (#29)
+
 ## [0.3.2] - 2026-12-26
 
 ### Fixed
