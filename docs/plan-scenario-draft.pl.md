@@ -146,6 +146,7 @@ wymienione osoby mogą dać przypadek; przykłady w poleceniu nie pochodzą z ze
 (2026-12-26): 70 z 90 znalezionych (78%), 0 z 77 zmyślonych, kontrolne 12 z 12, 0 odrzuconych, 1,23 USD. Wszystkie
 progi przechodzą z zapasem 8 punktów. Włączenie domyślnie to osobna decyzja: z `--assist` kryteria historyjki idą do
 modelu poza `qa`, więc domyślne włączenie musi mówić, kiedy wolno je wysłać bez pytania.
+Decyzja (przyjęta 2026-12-27): [`plan-assist-default.pl.md`](plan-assist-default.pl.md).
 Ograniczenie oceny: werdykt jest przypisany do kryterium, rodzaju i cytatu, więc dwie propozycje z tym samym cytatem
 dostają ten sam werdykt (DECK-4 AC-2: zmyślona z pilota i trafna z pełnego przebiegu; zostaje trafna).
 
