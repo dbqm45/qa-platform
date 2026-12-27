@@ -11,6 +11,7 @@ from qa_core.scenarios.assisting import (
     RESPONSE_SCHEMA,
     AssistError,
     Proposals,
+    assist_choice,
     assist_request,
     check_proposals,
     parse_proposals,
@@ -218,3 +219,23 @@ def test_steps_outside_the_dictionary_stay_as_todo() -> None:
         "    # TODO: not a qa step yet; rewrite it with the steps in docs/steps.md\n"
         "    When the card is declined four times\n"
     ) in text
+
+
+@pytest.mark.parametrize(
+    ("flag", "config", "yes", "existing", "mode"),
+    [
+        (None, "auto", False, False, "auto"),
+        (True, "auto", False, False, "explicit"),
+        (True, "off", True, False, "explicit"),
+        (True, "auto", False, True, "explicit"),
+        (False, "auto", False, False, "off"),
+        (None, "off", False, False, "off"),
+        (None, "auto", True, False, "off"),
+        (None, "auto", False, True, "off"),
+    ],
+)
+def test_assist_choice(
+    flag: bool | None, config: Any, yes: bool, existing: bool, mode: str
+) -> None:
+    """--assist always asks; the default only for a new draft with a person to review it."""
+    assert assist_choice(flag, config, yes=yes, existing=existing) == mode

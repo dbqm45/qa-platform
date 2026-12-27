@@ -45,6 +45,18 @@ def test_minimal_config_uses_defaults() -> None:
     assert config.version == CONFIG_SCHEMA_VERSION
     assert config.project.scenario_dir == Path("scenarios")
     assert config.project.environments == ()
+    assert config.project.assist == "auto"
+
+
+@pytest.mark.parametrize("value", ["off", "'off'", "auto"])
+def test_assist_takes_auto_or_off_even_where_yaml_reads_off_as_false(value: str) -> None:
+    config = parse_config(MINIMAL + f"  assist: {value}\n")
+    assert config.project.assist == value.strip("'")
+
+
+def test_assist_on_is_refused() -> None:
+    """`on` would read as "always", and the default never asks without a gateway."""
+    assert any("project.assist" in issue for issue in _issues(MINIMAL + "  assist: on\n"))
 
 
 def test_load_config_from_file(tmp_path: Path) -> None:
