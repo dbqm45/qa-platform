@@ -65,6 +65,7 @@ fields are rejected then), not when `qa.yaml` is loaded.
 | `project.id` | identifier | — | Lowercase letter first; then lowercase letters, digits, `-`, `_`; max 64. |
 | `project.name` | text | — | Surrounding whitespace is stripped. |
 | `project.scenario_dir` | path | `scenarios` | |
+| `project.assist` | `auto` / `off` | `auto` | `qa scenario draft` without `--assist`: `auto` asks the organization's model gateway for negative and edge cases when it has one; `off` never does ([scenarios.md](scenarios.md#asked-by-default-with-the-organizations-gateway)). |
 | `project.default_environment` | identifier | none | Must match an environment `name`. |
 | `project.repositories[].name` | identifier | — | Unique within the project. |
 | `project.repositories[].path` | path | none | At least one of `path` / `url` is required. |
@@ -400,7 +401,10 @@ another model than `claude-opus-5-5`. The criteria are sent to Anthropic only
 with `--assist`. With `QA_QUALITY_URL` set, `qa` first asks DI Quality whether
 the organization named its own model gateway, and then sends them there
 instead (`QA_AI_GATEWAY_KEY` for a gateway with its own key;
-[scenarios.md](scenarios.md#the-organizations-model-gateway)).
+[scenarios.md](scenarios.md#the-organizations-model-gateway)). With such a
+gateway a new draft asks it also without `--assist`, unless `--yes`,
+`--no-assist` or `assist: off` in `qa.yaml`
+([scenarios.md](scenarios.md#asked-by-default-with-the-organizations-gateway)).
 
 ## Inspecting the configuration
 

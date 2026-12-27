@@ -219,8 +219,10 @@ is seen in a pull request, and deleted by the next sync.
 ### Negative and edge cases with `--assist`
 
 `--assist` also asks Claude, through the Anthropic API, for negative and edge
-cases of the criteria chosen at gate 1. It is off unless asked for: without
-it nothing leaves the machine but the request to DI Definition.
+cases of the criteria chosen at gate 1. Without `--assist` the criteria go to a
+model only when the organization named its own model gateway in the suite
+([below](#asked-by-default-with-the-organizations-gateway)); otherwise nothing
+leaves the machine but the request to DI Definition.
 
 ```bash
 uv tool install 'qa-platform[assist]'   # the Anthropic SDK, only for --assist
@@ -294,6 +296,26 @@ qa scenario draft PAY-125 --assist
   `--assist` stops and writes nothing: the story never goes where the
   organization did not choose.
 - The story goes from `qa` to the gateway; DI Quality sees only who asked.
+
+#### Asked by default with the organization's gateway
+
+When the organization has a gateway, a new draft asks it without `--assist`
+([plan-assist-default.pl.md](plan-assist-default.pl.md)): the organization has
+already chosen where its stories may go. The line before the request says so
+(`on with your organization's gateway; --no-assist skips it`), and every case is
+asked for as with `--assist`.
+
+- Only the gateway: without `QA_QUALITY_URL`, or when the organization has no
+  gateway (404), nothing is asked and the draft is as before. The default never
+  asks Anthropic directly; that takes `--assist`.
+- Never with `--yes` (no person would see the cases), never for an existing
+  file (a synchronisation), and not with `--no-assist` or `assist: off` in
+  `qa.yaml` ([configuration.md](configuration.md#field-reference)).
+- When it cannot ask (not signed in, DI Quality or the gateway failing, an
+  Anthropic-protocol gateway without the `assist` extra, an answer that is not
+  in the shape), it prints `--assist skipped: <reason>` and drafts the positive
+  scenarios only. With `--assist` the same problem stops the command.
+- `--pages` still needs `--assist`.
 
 
 [`evals/assist/`](../evals/assist/README.md): 24 stories with the negative and

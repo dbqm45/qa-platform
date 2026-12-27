@@ -118,6 +118,28 @@ RESPONSE_SCHEMA: dict[str, Any] = {
 """The answer's shape, given to the API as a structured output and checked again here."""
 
 
+AssistMode = Literal["explicit", "auto", "off"]
+
+
+def assist_choice(
+    flag: bool | None, config: Literal["auto", "off"], *, yes: bool, existing: bool
+) -> AssistMode:
+    """Whether a draft asks a model for cases (docs/plan-assist-default.pl.md, A1 to A6).
+
+    ``--assist`` (``flag`` True) is ``explicit``: it asks Anthropic when the
+    organization has no gateway and stops on an error. Without either flag the
+    draft is ``auto``: only the organization's own gateway, never with ``--yes``
+    (no person would see the cases), never for an existing file (a
+    synchronisation), never with ``assist: off`` in ``qa.yaml``. ``--no-assist``
+    is ``off``.
+    """
+    if flag is not None:
+        return "explicit" if flag else "off"
+    if config == "off" or yes or existing:
+        return "off"
+    return "auto"
+
+
 class AssistError(Exception):
     """The proposals cannot be used; the message says why."""
 

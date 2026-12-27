@@ -1,6 +1,6 @@
 # Plan: `--assist` domyślnie przy bramce modeli organizacji
 
-Stan: przyjęty 2026-12-27 (decyzje w §6). Poprzedza go ocena na zestawie wzorcowym
+Stan: przyjęty 2026-12-27 (decyzje w §6); krok 1 w qa 0.4.0. Poprzedza go ocena na zestawie wzorcowym
 ([`plan-scenario-draft.pl.md`](plan-scenario-draft.pl.md), §8): z qa 0.3.2 znalezione 78%, zmyślone 0, kontrolne
 czyste 12 z 12. Progi jakości przechodzą, więc zostaje pytanie, kiedy `qa scenario draft` może wysłać kryteria
 historyjki do modelu bez `--assist`.
@@ -59,6 +59,8 @@ negatywnych i brzegowych bez dopisywania `--assist`. Bez bramki wszystko działa
      plik, `--no-assist`, `assist: off`. Test „bez bramki wszystko jak dziś”: bez `--assist` nie ma żadnego żądania
      do modelu ani do DI Quality.
    - Dokumentacja: `docs/scenarios.md`, `docs/configuration.md`, ten plan.
+   - YAML 1.1 czyta gołe `off` jako `false`, więc `project.assist` przyjmuje `false` jako `off`; `on` jest
+     odrzucane (czytałoby się jak „zawsze”).
 2. **suite.yaml**: qa 0.4.0 w dbqm45/di-contract. qa to CLI, więc bez di-deploy.
 3. **Opcjonalnie: ocena modelu organizacji.** `tools/assist_eval.py run --gateway` przez tę samą ścieżkę co `qa`,
    żeby organizacja z innym modelem zmierzyła go na zestawie wzorcowym przed pilotem.

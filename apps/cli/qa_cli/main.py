@@ -21,6 +21,8 @@ from qa_core.files import write_text_atomically
 from qa_core.init import InitError, initialize_project
 from qa_core.scenarios.assisting import (
     AssistError,
+    AssistMode,
+    assist_choice,
     assist_request,
     check_proposals,
     parse_proposals,
@@ -483,14 +485,16 @@ def scenario_draft(
         ),
     ] = False,
     assist: Annotated[
-        bool,
+        bool | None,
         typer.Option(
-            "--assist",
-            help="Also ask Claude for negative and edge cases (needs qa-platform[assist] and "
-            "Anthropic credentials; the criteria are sent to Anthropic). Every case is checked "
-            "and asked for.",
+            "--assist/--no-assist",
+            help="Also ask a model for negative and edge cases: the organization's model "
+            "gateway, else Claude (needs qa-platform[assist] and Anthropic credentials; the "
+            "criteria are sent to Anthropic). Every case is checked and asked for. Without "
+            "either flag, a new draft asks the organization's gateway when it has one, unless "
+            "--yes or assist: off in qa.yaml; --no-assist never asks.",
         ),
-    ] = False,
+    ] = None,
     pages: Annotated[
         Path | None,
         typer.Option(
@@ -518,6 +522,8 @@ def scenario_draft(
 
     --assist adds negative and edge cases proposed by Claude: each must quote
     its criterion word for word, and each is asked for before it is drafted.
+    When the organization has a model gateway in the suite, a new draft asks it
+    without --assist (not with --yes); --no-assist skips it.
     """
     try:
         if file is not None:
@@ -559,12 +565,14 @@ def scenario_draft(
         )
         raise typer.Exit(EXIT_ERROR)
 
-    if pages is not None and not assist:
+    if pages is not None and assist is not True:
         typer.echo("Error: --pages goes with --assist.", err=True)
         raise typer.Exit(EXIT_ERROR)
     registry = builtin_registry()
-    if target.is_file() and not overwrite:
-        if assist:
+    existing = target.is_file() and not overwrite
+    mode = assist_choice(assist, loaded.project.assist, yes=yes, existing=existing)
+    if existing:
+        if mode == "explicit":
             typer.echo(
                 f"Error: --assist drafts a new file, and {_display_path(target)} exists; draft "
                 "it again with --overwrite, or add cases to it by hand.",
@@ -594,7 +602,11 @@ def scenario_draft(
         typer.echo("Nothing to draft: no criterion is to be automated now.")
         return
 
-    proposed = _assist_cases(story, chosen, registry, pages=pages, yes=yes) if assist else []
+    proposed = (
+        _assist_cases(story, chosen, registry, mode=mode, pages=pages, yes=yes)
+        if mode != "off"
+        else []
+    )
     scenarios = [
         scenario
         for d in chosen
@@ -671,16 +683,24 @@ def _assist_cases(
     chosen: Sequence[DraftScenario],
     registry: StepRegistry,
     *,
+    mode: AssistMode,
     pages: Path | None,
     yes: bool,
 ) -> list[DraftScenario]:
-    """``--assist``: Claude's negative and edge cases that pass the checks and are kept."""
+    """Negative and edge cases from a model that pass the checks and are kept.
+
+    ``explicit`` (``--assist``): the organization's gateway, else Anthropic; an
+    error stops the draft. ``auto``: only the organization's gateway; without one
+    nothing is asked, and an error is one line before the positive scenarios.
+    """
+    auto = mode == "auto"
     criteria = [d.criterion for d in chosen]
     try:
-        gateway = _assist_gateway()
+        gateway = _assist_gateway(quiet=auto)
     except AssistError as error:
-        typer.echo(f"Error: --assist: {error}; nothing was written.", err=True)
-        raise typer.Exit(EXIT_ERROR) from None
+        return _assist_failed(error, auto=auto)
+    if auto and gateway is None:
+        return []
     keys = ", ".join(c.id for c in criteria)
     if gateway is None:
         model = model_from_env(os.environ)
@@ -690,9 +710,10 @@ def _assist_cases(
         )
     else:
         model = model_from_env(os.environ, gateway.model)
+        default = " (on with your organization's gateway; --no-assist skips it)" if auto else ""
         typer.echo(
             f"\nAsking {model} through {gateway.organization}'s model gateway for negative and "
-            f"edge cases of {keys} (the criteria are sent to {gateway.host})..."
+            f"edge cases of {keys}{default} (the criteria are sent to {gateway.host})..."
         )
     try:
         pages_text = pages.read_text(encoding="utf-8") if pages is not None else None
@@ -705,8 +726,7 @@ def _assist_cases(
             story, criteria, parse_proposals(answer), registry, taken=[d.name for d in chosen]
         )
     except (AssistError, OSError, UnicodeDecodeError) as error:
-        typer.echo(f"Error: --assist: {error}; nothing was written.", err=True)
-        raise typer.Exit(EXIT_ERROR) from None
+        return _assist_failed(error, auto=auto)
 
     for rejected in checked.rejected:
         typer.echo(f"  rejected  {rejected.name}: {rejected.reason}")
@@ -726,12 +746,23 @@ def _assist_cases(
     return kept
 
 
-def _assist_gateway() -> GatewayLink | None:
-    """The organization's model gateway, asked of DI Quality; None: ask Anthropic directly.
+def _assist_failed(error: Exception, *, auto: bool) -> list[DraftScenario]:
+    """``--assist`` stops the draft; the default only says what it skipped."""
+    if auto:
+        typer.echo(f"--assist skipped: {error}; drafting the positive scenarios only.", err=True)
+        return []
+    typer.echo(f"Error: --assist: {error}; nothing was written.", err=True)
+    raise typer.Exit(EXIT_ERROR) from None
+
+
+def _assist_gateway(*, quiet: bool = False) -> GatewayLink | None:
+    """The organization's model gateway, asked of DI Quality; None: there is none.
 
     Without ``QA_QUALITY_URL`` there is no organization to ask. With it, DI Quality
     must answer: a 404 (no gateway) is the only answer that lets the story go to
     Anthropic, so a sign-in or a service that cannot be read stops --assist.
+    ``quiet`` (the default without ``--assist``) leaves out the note that
+    Anthropic is asked instead, since then nothing is asked.
     """
     try:
         settings = quality_settings_from_env(os.environ)
@@ -749,7 +780,7 @@ def _assist_gateway() -> GatewayLink | None:
             )
         settings = person
     gateway = organization_model(settings, os.environ)
-    if gateway is None:
+    if gateway is None and not quiet:
         typer.echo("The organization has no model gateway; --assist asks Anthropic directly.")
     return gateway
 

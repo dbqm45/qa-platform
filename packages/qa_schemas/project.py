@@ -2,9 +2,9 @@
 
 import re
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, PositiveFloat, StringConstraints, model_validator
+from pydantic import Field, PositiveFloat, StringConstraints, field_validator, model_validator
 
 from qa_schemas.base import (
     BUILTIN_VARIABLES,
@@ -134,6 +134,15 @@ class Project(SchemaModel):
     default_environment: Identifier | None = None
     scenario_dir: Path = Path("scenarios")
     """Directory with scenario files, relative to the project root."""
+    assist: Literal["auto", "off"] = "auto"
+    """``qa scenario draft`` without ``--assist``: ``auto`` asks the organization's model
+    gateway for negative and edge cases when it has one; ``off`` never asks unless told to."""
+
+    @field_validator("assist", mode="before")
+    @classmethod
+    def _off_is_false_in_yaml(cls, value: object) -> object:
+        # YAML 1.1 reads a bare `off` as false; `assist: off` means "off", not a type error.
+        return "off" if value is False else value
 
     @model_validator(mode="after")
     def _check_references(self) -> Self:

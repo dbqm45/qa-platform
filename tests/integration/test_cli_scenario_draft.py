@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 
 from qa_cli import main
 from qa_cli.main import app
+from qa_core.scenarios.assisting import AssistError
 from qa_execution.assist import AssistAnswer
 from qa_execution.definition import fetch_story
 from qa_execution.model_gateway import GatewayLink, organization_model
@@ -487,3 +488,110 @@ def test_assist_needs_a_sign_in_when_quality_is_set(
         result.stderr
     )
     assert seen == [] and sent == []
+
+
+# --- Without --assist: the organization's gateway by default (plan-assist-default.pl.md) ---
+
+ASKED_AND_KEPT = "y\ny\ny\ny\n"  # gate 1 for AC-1 and AC-2, keep the case, gate 2
+
+
+def test_by_default_a_new_draft_asks_the_organizations_gateway(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quality_answers(monkeypatch, httpx.Response(200, json=GATEWAY_ANSWER))
+    direct = fake_model(monkeypatch, ASSIST_CASE)
+    asked = fake_gateway(monkeypatch, ASSIST_CASE)
+
+    result = draft(project, input=ASKED_AND_KEPT)
+
+    assert result.exit_code == 0, result.output
+    assert asked == [("gateway.acme.example", "org-default")]
+    assert direct == []
+    assert "through acme's model gateway" in result.stdout
+    assert "(on with your organization's gateway; --no-assist skips it)" in result.stdout
+    assert "Keep PAY-125/AC-2 Retry is disabled while a retry runs?" in result.stdout
+    assert "@neg" in feature(project)
+
+
+def test_without_a_gateway_the_default_asks_nothing(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without QA_QUALITY_URL, or with an organization that has no gateway, as before."""
+    direct = fake_model(monkeypatch, ASSIST_CASE)
+    alone = draft(project, input="y\ny\ny\n")
+    assert alone.exit_code == 0, alone.output
+    assert "Asking " not in alone.stdout and "model gateway" not in alone.output
+
+    none = {"error": "the organization has no model connection", "organization": "acme"}
+    seen = quality_answers(monkeypatch, httpx.Response(404, json=none))
+    again = draft(project, "--overwrite", input="y\ny\ny\n")
+    assert again.exit_code == 0, again.output
+    assert len(seen) == 1
+    assert "Anthropic" not in again.output and "Asking " not in again.stdout
+    assert direct == []
+    assert "@neg" not in feature(project)
+
+
+def test_the_default_skips_what_it_cannot_ask_and_still_drafts(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quality_answers(monkeypatch, httpx.Response(503, json={"error": "identity is down"}))
+    direct = fake_model(monkeypatch, ASSIST_CASE)
+
+    result = draft(project, input="y\ny\ny\n")
+
+    assert result.exit_code == 0, result.output
+    assert "--assist skipped: DI Quality cannot read the organization's model" in result.stderr
+    assert "drafting the positive scenarios only" in result.stderr
+    assert direct == []
+    assert "@neg" not in feature(project)
+
+
+def test_the_default_skips_without_a_sign_in(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = quality_answers(monkeypatch, httpx.Response(200, json=GATEWAY_ANSWER))
+    monkeypatch.delenv("QA_QUALITY_TOKEN")
+    monkeypatch.setattr(main, "_sign_in", lambda note=True: (None, "not signed in"))
+
+    result = draft(project, input="y\ny\ny\n")
+
+    assert result.exit_code == 0, result.output
+    assert "--assist skipped: QA_QUALITY_URL is set" in result.stderr
+    assert seen == []
+    assert (project / "scenarios" / "PAY-125.feature").exists()
+
+
+def test_the_default_skips_a_gateway_that_fails(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quality_answers(monkeypatch, httpx.Response(200, json=GATEWAY_ANSWER))
+
+    def failing(request: Any, link: GatewayLink, *, model: str) -> AssistAnswer:
+        raise AssistError("the gateway answered HTTP 502")
+
+    monkeypatch.setattr(main, "request_gateway_answer", failing)
+
+    result = draft(project, input="y\ny\ny\n")
+
+    assert result.exit_code == 0, result.output
+    assert "--assist skipped: the gateway answered HTTP 502" in result.stderr
+    assert "@neg" not in feature(project)
+
+
+def test_the_default_is_off_with_yes_no_assist_assist_off_and_a_sync(
+    project: Path, server: Server, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = quality_answers(monkeypatch, httpx.Response(200, json=GATEWAY_ANSWER))
+    asked = fake_gateway(monkeypatch, ASSIST_CASE)
+
+    assert draft(project, "--yes").exit_code == 0  # no person to review the cases
+    assert draft(project, input="y\n").exit_code == 0  # the file exists: a sync
+    assert draft(project, "--overwrite", "--no-assist", "--yes").exit_code == 0
+    assert draft(project, "--overwrite", "--no-assist", input="y\ny\ny\n").exit_code == 0
+    config = project / "qa.yaml"
+    config.write_text(config.read_text().replace("project:\n", "project:\n  assist: off\n"))
+    assert draft(project, "--overwrite", input="y\ny\ny\n").exit_code == 0
+
+    assert seen == [] and asked == []
+    assert "@neg" not in feature(project)
