@@ -280,6 +280,11 @@ from CI with `QA_QUALITY_TOKEN` (an upload token from the project's page in DI Q
 then links the run's page there as its `report_url` and marks the failed test cases DI Quality already
 knew as flaky (`failures[].flaky`, the line `quality: known flaky …`); `uv run qa execution upload <id>` uploads a
 stored one again: [`docs/configuration.md`](docs/configuration.md#uploading-runs-to-di-quality).
+DI Decision shows those failures as "Known flaky" next to the gate's test result and links each to the
+test case's history in DI Quality, whose project page has the "Test trust" page (flaky test cases with
+their evidence, suggested waste). A regression test written after a production incident carries the
+incident's key as a tag (`@INC-7`, like a story tag) or `--item INC-7`: a passed result with that key
+marks the incident covered in DI Decision ([`docs/scenarios.md`](docs/scenarios.md#stories-and-acceptance-criteria)).
 On your own computer `uv run qa login --issuer <suite issuer>` signs you in to the
 suite (a code confirmed in the browser, no password), so the result also says who
 started the run (`started_by`) and DI Quality needs no token; in several organizations add
