@@ -3,6 +3,12 @@
 Every release of DI Quality (qa-platform): the tag `vX.Y.Z` and its GitHub Release carry the entry below. From 0.2.0
 on, the Release workflow writes the entries from the Conventional Commits since the previous tag (`RELEASING.md`).
 
+## [0.3.4] - 2026-12-31
+
+### Added
+
+- **quality:** mark known flaky failures in tests.completed (#31)
+
 ## [0.3.3] - 2026-12-27
 
 ### Added
