@@ -1207,10 +1207,13 @@ def _send_run(
                 )
         if pdi is not None:
             run_url = uploaded.url if uploaded is not None else None
+            flaky = uploaded.flaky if uploaded is not None else ()
             _guarded(
                 "pdi",
                 report.execution.id,
-                partial(_publish_one, report, project, root, pdi, options, started_by, run_url),
+                partial(
+                    _publish_one, report, project, root, pdi, options, started_by, run_url, flaky
+                ),
             )
 
 
@@ -1222,6 +1225,7 @@ def _publish_one(
     options: PublishOptions,
     started_by: dict[str, str] | None,
     run_url: str | None,
+    flaky: tuple[str, ...] = (),
 ) -> None:
     publication = publish_report(
         report,
@@ -1231,6 +1235,7 @@ def _publish_one(
         options=options,
         started_by=started_by,
         run_url=run_url,
+        flaky=flaky,
     )
     _print_publication(publication, prefix="pdi: ")
 
@@ -1310,6 +1315,8 @@ def _print_upload(upload: Upload, prefix: str = "") -> None:
     retries = f", {upload.attempts} attempts" if upload.attempts > 1 else ""
     where = f": {upload.url}" if upload.url else ""
     typer.echo(f"{prefix}{verb} {upload.execution_id} (HTTP {upload.status}{retries}){where}")
+    if upload.flaky:
+        typer.echo(f"{prefix}known flaky (failed before too): {', '.join(upload.flaky)}")
 
 
 def _publish_problem(error: Exception) -> str:

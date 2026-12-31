@@ -50,7 +50,8 @@ class Service:
 
 
 def _send(service: Service, sleeps: list[float]) -> tuple[int, str | None, int]:
-    return quality.send_upload(b"{}", SETTINGS, transport=service.transport, sleep=sleeps.append)
+    answer = quality.send_upload(b"{}", SETTINGS, transport=service.transport, sleep=sleeps.append)
+    return answer.status, answer.url, answer.attempts
 
 
 # --- Settings -------------------------------------------------------------------
@@ -335,3 +336,45 @@ def test_upload_report_sends_one_request(tmp_path: Path) -> None:
     sent: dict[str, Any] = json.loads(service.requests[0].content)
     assert sent["context"] == {"repo": "acme/shop", "commit": SHA}
     assert sent["results"]["execution"]["id"] == "20261201-092810-1a2b3c"
+
+
+@pytest.mark.parametrize(
+    ("flaky", "expected"),
+    [
+        (["login.ok", "pay.card", "login.ok"], ("login.ok", "pay.card")),
+        ([], ()),
+        (None, ()),
+        ("login.ok", ()),  # not a list
+        (["login.ok", "Not An Id"], ()),  # one bad id: the whole list is not trusted
+        (["login.ok", 7], ()),
+        ([f"case-{i}" for i in range(quality.MAX_FLAKY + 1)], ()),
+    ],
+)
+def test_the_answer_names_the_known_flaky_test_cases(
+    flaky: object, expected: tuple[str, ...]
+) -> None:
+    body: dict[str, object] = {"url": RUN_URL}
+    if flaky is not None:
+        body["flaky"] = flaky
+    answer = quality.send_upload(
+        b"{}", SETTINGS, transport=Service(httpx.Response(201, json=body)).transport
+    )
+    assert (answer.url, answer.flaky) == (RUN_URL, expected)
+
+
+def test_upload_report_carries_the_known_flaky_test_cases(tmp_path: Path) -> None:
+    results, html = _files(tmp_path)
+    service = Service(httpx.Response(200, json={"url": RUN_URL, "flaky": ["login.ok"]}))
+    upload = upload_report(
+        _report(),
+        results_path=results,
+        report_path=html,
+        junit_xml=None,
+        project=_shop(),
+        root=tmp_path,
+        settings=SETTINGS,
+        options=PublishOptions(repo="acme/shop", commit=SHA),
+        transport=service.transport,
+        sleep=lambda _: None,
+    )
+    assert (upload.status, upload.flaky) == (200, ("login.ok",))
