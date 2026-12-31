@@ -119,6 +119,10 @@ Feature: PAY-124 Retry payment
   ([below](#drafting-scenarios-from-a-story)).
 - The story keys become the `items` of the result sent to pdi when `--item` is
   not given ([configuration.md](configuration.md#sending-results-to-pdi)).
+- A regression test for a production incident takes the incident's key the
+  same way (`@INC-7`). Once a passed result naming `INC-7` reaches pdi, DI
+  Decision counts the incident as covered by a regression test; a failed run
+  does not, as the event does not say which scenario failed.
 - In the [JUnit XML](execution.md#junit-xml) report each test case names its
   criteria as `KEY/AC-n`, which is how DI Definition links a test to a
   criterion; writing `KEY/AC-n` in the scenario's name as well keeps the link
