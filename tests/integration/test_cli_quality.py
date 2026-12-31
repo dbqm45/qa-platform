@@ -50,6 +50,8 @@ class FakeQuality:
     organizations: list[str | None] = field(default_factory=list)
     """The X-Quality-Organization header of each request."""
     person_token: str = PERSON_TOKEN
+    flaky_failures: bool = False
+    """Answer every failed or errored test case of a run as already flaky (DI Quality 0.2.1)."""
 
 
 @pytest.fixture
@@ -59,7 +61,8 @@ def quality_service() -> Iterator[FakeQuality]:
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             body = self.rfile.read(int(self.headers["content-length"]))
-            status, answer = 401, {"error": "the upload token is unknown, revoked or expired"}
+            status = 401
+            answer: dict[str, Any] = {"error": "the upload token is unknown, revoked or expired"}
             try:
                 assert self.path == "/api/v1/executions", self.path
                 assert self.headers["content-type"] == "application/json"
@@ -78,6 +81,12 @@ def quality_service() -> Iterator[FakeQuality]:
                         fake.runs[run_id] = run
                         fake.senders.append(sender)
                         answer = {"url": f"{fake.public or fake.url}/o/acme/p/shop/e/{run_id}"}
+                        if fake.flaky_failures:
+                            answer["flaky"] = [
+                                r["test_case_id"]
+                                for r in run["results"]["results"]
+                                if r["status"] in ("failed", "error")
+                            ]
                     elif status == 401 and sender == "person":
                         answer = {"error": "the sign-in is not valid (expired): run qa login again"}
                     else:
@@ -312,6 +321,32 @@ def test_the_run_page_is_the_report_url(both: tuple[FakeQuality, FakePdi]) -> No
             f"pdi: sent tests.completed for {i}"
         )
     _no_token(result)
+
+
+def test_known_flaky_failures_are_marked_in_the_event(both: tuple[FakeQuality, FakePdi]) -> None:
+    quality, pdi = both
+    quality.public = "https://quality.example.test"
+    quality.flaky_failures = True
+    result = _qa("test", "-s", "orders.feature")
+
+    assert result.exit_code == 1, result.output
+    assert quality.problems == [] and pdi.problems == []
+    failures = [f for e in pdi.events for f in e["payload"].get("failures", ())]
+    marked = [f["test"] for f in failures if f.get("flaky") is True]
+    assert marked, result.output
+    assert "quality: known flaky (failed before too): " in result.output
+    for test in marked:
+        assert test in result.output
+
+
+def test_without_di_quality_s_answer_no_failure_is_marked(
+    both: tuple[FakeQuality, FakePdi],
+) -> None:
+    quality, pdi = both
+    quality.public = "https://quality.example.test"
+    _qa("test", "-s", "orders.feature")
+    failures = [f for e in pdi.events for f in e["payload"].get("failures", ())]
+    assert failures and all("flaky" not in f for f in failures)
 
 
 def test_a_local_http_page_is_not_sent_but_noted(both: tuple[FakeQuality, FakePdi]) -> None:

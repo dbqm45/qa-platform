@@ -277,7 +277,8 @@ stored one. What is sent and how: [`docs/configuration.md`](docs/configuration.m
 With `QA_QUALITY_URL` set, `qa test` and `qa rerun` also upload each execution with its report and
 JUnit XML to DI Quality (`--no-upload` to skip): from your own computer in your name after `qa login`,
 from CI with `QA_QUALITY_TOKEN` (an upload token from the project's page in DI Quality). The pdi event
-then links the run's page there as its `report_url`; `uv run qa execution upload <id>` uploads a
+then links the run's page there as its `report_url` and marks the failed test cases DI Quality already
+knew as flaky (`failures[].flaky`, the line `quality: known flaky …`); `uv run qa execution upload <id>` uploads a
 stored one again: [`docs/configuration.md`](docs/configuration.md#uploading-runs-to-di-quality).
 On your own computer `uv run qa login --issuer <suite issuer>` signs you in to the
 suite (a code confirmed in the browser, no password), so the result also says who

@@ -22,7 +22,10 @@ One request per execution:
       "junit_xml": <JUnit XML>?, "context": { repo, commit, change, items, started_by }? }
 
 ``201`` is a new run, ``200`` a run sent again (it replaces the stored one); both
-answer ``{"url": ...}``, the run's page. A network error or a 5xx is retried with
+answer ``{"url": ...}``, the run's page, and since DI Quality 0.2.1 ``"flaky"``: the
+test cases that failed in this run and were already flaky before it (the same steps
+passed and failed on one commit in one environment; DV8). They become
+``failures[].flaky`` of the ``tests.completed`` event. A network error or a 5xx is retried with
 backoff, a 429 after its ``Retry-After`` when that is short; any other answer
 stops. No token ever appears in messages, output or logs.
 """
@@ -43,6 +46,7 @@ from qa_core.redaction import MASK
 from qa_execution.history import show_execution
 from qa_execution.pdi import LOCAL_HOSTS, PublishError, PublishOptions, resolve_subject
 from qa_execution.suite_login import ORGANIZATION_PATTERN
+from qa_schemas.base import STABLE_ID_PATTERN
 from qa_schemas.project import Project
 from qa_schemas.results import ExecutionReport
 
@@ -62,6 +66,9 @@ MAX_RETRY_AFTER_SECONDS = 10
 """A 429 asking to wait longer is not waited for: the upload stops with the wait named."""
 REQUEST_TIMEOUT_SECONDS = 60.0
 DETAIL_LIMIT = 200
+MAX_FLAKY = 1000
+"""More flaky test cases than this in one answer is not a run's; the list is then ignored."""
+_STABLE_ID = re.compile(STABLE_ID_PATTERN)
 
 
 class UploadError(Exception):
@@ -111,6 +118,18 @@ class Upload:
     url: str | None
     attempts: int
     notes: tuple[str, ...] = ()
+    flaky: tuple[str, ...] = ()
+    """Test cases of the run DI Quality already knew as flaky; empty when it said nothing."""
+
+
+@dataclass(frozen=True)
+class Answer:
+    """DI Quality's answer to a taken run."""
+
+    status: int
+    url: str | None
+    attempts: int
+    flaky: tuple[str, ...] = ()
 
 
 def settings_from_env(env: Mapping[str, str]) -> QualitySettings | None:
@@ -226,8 +245,8 @@ def send_upload(
     *,
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] | None = None,
-) -> tuple[int, str | None, int]:
-    """POST the run; ``(status, url, attempts)`` on a 200 or 201, else UploadError."""
+) -> Answer:
+    """POST the run; its answer on a 200 or 201, else UploadError."""
     wait = sleep or time.sleep
     token = settings.token
     if token is None:
@@ -249,7 +268,7 @@ def send_upload(
             else:
                 status = response.status_code
                 if status in (200, 201):
-                    return status, _url(response), attempt
+                    return Answer(status, _url(response), attempt, _flaky(response))
                 detail = _detail(response, token)
                 if status == 429:
                     retry_after = _retry_after(response)
@@ -294,6 +313,19 @@ def _url(response: httpx.Response) -> str | None:
     return url if isinstance(url, str) and url.startswith(("https://", "http://")) else None
 
 
+def _flaky(response: httpx.Response) -> tuple[str, ...]:
+    """The answer's ``flaky`` test case ids; nothing when the list is missing or not one."""
+    try:
+        flaky = response.json().get("flaky")
+    except (ValueError, AttributeError):
+        return ()
+    if not isinstance(flaky, list) or len(flaky) > MAX_FLAKY:
+        return ()
+    if not all(isinstance(case, str) and _STABLE_ID.fullmatch(case) for case in flaky):
+        return ()
+    return tuple(dict.fromkeys(flaky))
+
+
 def _retry_after(response: httpx.Response) -> int | None:
     value = response.headers.get("retry-after", "").strip()
     return int(value) if value.isdigit() else None
@@ -333,8 +365,10 @@ def upload_report(
         report, project=project, root=root, options=options, started_by=started_by
     )
     body = upload_body(results_path, report_path, junit_xml, context)
-    status, url, attempts = send_upload(body, settings, transport=transport, sleep=sleep)
-    return Upload(report.execution.id, status, url, attempts, notes)
+    answer = send_upload(body, settings, transport=transport, sleep=sleep)
+    return Upload(
+        report.execution.id, answer.status, answer.url, answer.attempts, notes, answer.flaky
+    )
 
 
 def upload_execution(

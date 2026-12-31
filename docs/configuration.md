@@ -165,7 +165,7 @@ What the event carries, from the execution:
 | `scope` | the mode: `fe`, `be`, `full`; `contract` is sent as `be` |
 | `started_at`, `finished_at`, `occurred_at` | the execution's times, UTC |
 | `fingerprint` | the execution's fingerprint (`sha256:…`) |
-| `failures` | up to 20 test cases that did not pass (and the execution's own failure, if no test case shows it): test case id, classification, message cut to 500 characters |
+| `failures` | up to 20 test cases that did not pass (and the execution's own failure, if no test case shows it): test case id, classification, message cut to 500 characters; `flaky: true` (contract 0.47.0) on a failed or errored test case that DI Quality, answering the upload in the same run, already knew as flaky (the same steps passed and failed on one commit in one environment); without that answer no failure carries `flaky` |
 | `mocked` | services answered from mock files |
 | `report_url` | the run's page in DI Quality, when `qa test` / `qa rerun` uploaded it in the same run (the upload goes first); else `<QA_REPORT_BASE_URL>/<execution id>/report.html`; else left out. The contract takes only `https://` (at most 2000 characters): a DI Quality on `http://localhost` is not linked, and a `pdi: note: report_url: …` line says so. `qa execution publish` uploads nothing, so it uses `QA_REPORT_BASE_URL` only. |
 | `started_by` | only after [`qa login`](#signing-in-to-the-suite): the signed-in person's name and suite id (`kind: human`), contract 0.35.0 |

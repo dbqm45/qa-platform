@@ -73,7 +73,7 @@ def test_passed_execution() -> None:
         "type": "tests.completed",
         "occurred_at": "2026-12-01T10:30:00Z",
         "source": "di-quality",
-        "contract_version": "0.38.0",
+        "contract_version": "0.47.0",
         "payload": {
             "execution_id": "20261201-102810-1a2b3c",
             "outcome": "passed",
@@ -291,4 +291,32 @@ def test_contract_rejects_a_wrong_event() -> None:
 def test_pinned_contract_is_the_one_in_the_pin() -> None:
     pin = json.loads((ROOT / "tools/contract-pin.json").read_text())
     assert contract_dir() == ROOT / "contract"
-    assert contract_version() == pin["version"] == "0.38.0"
+    assert contract_version() == pin["version"] == "0.47.0"
+
+
+def test_failures_known_flaky_to_di_quality_say_so() -> None:
+    """Contract 0.47.0: only DI Quality's flaky test cases carry ``flaky: true``; a
+    cancelled one is never marked, and without DI Quality's answer no failure has it."""
+    report = _report(
+        S.FAILED,
+        _result("login.ok", S.FAILED),
+        _result("login.slow", S.ERROR),
+        _result("pay.card", S.FAILED),
+        TestResult(
+            test_case_id="pay.late",
+            name="pay.late",
+            status=S.CANCELLED,
+            steps_total=1,
+            failure=Failure(classification=C.ENVIRONMENT_ERROR, message="stopped"),
+        ),
+    )
+    context = EventContext(
+        subject=CONTEXT.subject, flaky=frozenset({"login.ok", "login.slow", "pay.late", "other"})
+    )
+
+    failures = _event(report, context)["payload"]["failures"]
+
+    assert {f["test"]: f.get("flaky") for f in failures} == {
+        "login.ok": True, "login.slow": True, "pay.card": None, "pay.late": None,
+    }  # fmt: skip
+    assert all("flaky" not in f for f in _event(report)["payload"]["failures"])

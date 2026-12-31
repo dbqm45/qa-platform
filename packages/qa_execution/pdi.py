@@ -423,6 +423,7 @@ def publish_report(
     options: PublishOptions,
     started_by: Mapping[str, str] | None = None,
     run_url: str | None = None,
+    flaky: Sequence[str] = (),
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] | None = None,
 ) -> Publication:
@@ -430,6 +431,8 @@ def publish_report(
 
     ``started_by`` is the signed-in person (``qa_execution.suite_login.current_actor``), if any.
     ``run_url`` is the run's page in DI Quality, as its upload answered; see ``event_report_url``.
+    ``flaky``: the test cases DI Quality's upload answer named as already flaky; they get
+    ``failures[].flaky`` (contract 0.47.0). Without DI Quality nothing is marked.
     """
     subject, notes = resolve_subject(report, project, root, options)
     items, item_note = event_items(report, options)
@@ -445,6 +448,7 @@ def publish_report(
             items=items,
             report_url=report_url,
             started_by=started_by,
+            flaky=frozenset(flaky),
         )
         event = build_event(
             report,

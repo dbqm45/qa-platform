@@ -42,6 +42,8 @@ _OUTCOMES = {
     ExecutionStatus.ERROR: "error",
     ExecutionStatus.CANCELLED: "error",
 }
+_FLAKY_STATUSES = (ExecutionStatus.FAILED, ExecutionStatus.ERROR)
+"""DI Quality judges flakiness of failed and errored test cases only."""
 _SCOPES = {
     ExecutionMode.FE: "fe",
     ExecutionMode.BE: "be",
@@ -81,6 +83,8 @@ class EventContext:
     report_url: str | None = None
     started_by: Mapping[str, str] | None = None
     """The contract's ``actor`` who started the run (0.35.0): a signed-in person."""
+    flaky: frozenset[str] = frozenset()
+    """Test cases DI Quality already knew as flaky (0.47.0, ``failures[].flaky``)."""
 
     def __post_init__(self) -> None:
         if self.change is not None and not KEY_PATTERN.fullmatch(self.change):
@@ -157,7 +161,7 @@ def build_event(
     fingerprint = report.fingerprint.value if report.fingerprint else None
     if fingerprint is not None and SHA256_FINGERPRINT.fullmatch(fingerprint):
         payload["fingerprint"] = fingerprint
-    failures = _failures(report, redact)
+    failures = _failures(report, redact, context.flaky)
     if failures:
         payload["failures"] = failures
     mocked = [name[:MAX_MOCKED_NAME] for name in report.mocked if name][:MAX_MOCKED]
@@ -182,17 +186,24 @@ def build_event(
     }
 
 
-def _failures(report: ExecutionReport, redact: Callable[[str], str]) -> list[dict[str, str]]:
+def _failures(
+    report: ExecutionReport, redact: Callable[[str], str], flaky: frozenset[str] = frozenset()
+) -> list[dict[str, object]]:
     """Test cases that did not pass, in order; the execution's own failure when no test
-    case shows it (e.g. an adapter that could not start)."""
-    entries = [
-        _failure(r.test_case_id, r.failure, redact)
-        for r in report.results
-        if r.failure is not None and r.status is not ExecutionStatus.PASSED
-    ]
+    case shows it (e.g. an adapter that could not start). A failed test case DI Quality
+    already knew as flaky carries ``flaky: true``; the others carry no ``flaky`` at all,
+    since only DI Quality can say a test is not flaky."""
+    entries: list[dict[str, object]] = []
+    for r in report.results:
+        if r.failure is None or r.status is ExecutionStatus.PASSED:
+            continue
+        entry: dict[str, object] = dict(_failure(r.test_case_id, r.failure, redact))
+        if r.test_case_id in flaky and r.status in _FLAKY_STATUSES:
+            entry["flaky"] = True
+        entries.append(entry)
     shown = {r.failure.message for r in report.results if r.failure is not None}
     if report.failure is not None and report.failure.message not in shown:
-        entries.insert(0, _failure(report.execution.specification_id, report.failure, redact))
+        entries.insert(0, dict(_failure(report.execution.specification_id, report.failure, redact)))
     return entries[:MAX_FAILURES]
 
 
