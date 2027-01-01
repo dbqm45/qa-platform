@@ -3,6 +3,12 @@
 Every release of DI Quality (qa-platform): the tag `vX.Y.Z` and its GitHub Release carry the entry below. From 0.2.0
 on, the Release workflow writes the entries from the Conventional Commits since the previous tag (`RELEASING.md`).
 
+## [0.3.5] - 2027-01-01
+
+### Fixed
+
+- **contract:** pin the suite contract 0.48.0 (#33)
+
 ## [0.3.4] - 2026-12-31
 
 ### Added
